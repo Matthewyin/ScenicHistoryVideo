@@ -1,6 +1,9 @@
 import asyncio
+import ipaddress
 import json
 import os
+import re
+import subprocess
 import socket
 import sys
 from pathlib import Path
@@ -15,9 +18,29 @@ from aiortc.mediastreams import MediaStreamError
 
 from townscroll import decode, encode
 from townscroll.mac import Input, ScreenTrack, library
-from townscroll.pairing import Pairing, forget_devices, saved_devices
+from townscroll.bonjour import Browser
+from townscroll.pairing import (PORT, RESUME, Host, Viewer, forget_devices, instance, paused, remove_device,
+                                saved_devices, set_paused, trusted_controllers)
 
 LABEL = "townscroll.desktop.v2"
+
+
+async def connection_path(pc):
+    # aiortc 没有公开选中的 ICE 地址对，这里读取底层 aioice 连接的提名结果。
+    pairs = list(pc.sctp.transport.transport._connection._nominated.values())
+    if not pairs:
+        return "直连"
+    local, remote = pairs[0].local_candidate, pairs[0].remote_candidate
+    if "relay" in (local.type, remote.type):
+        return "中继"
+    if not re.fullmatch(r"[0-9.]+", remote.host):
+        return "直连"
+    route = await asyncio.create_subprocess_exec("/sbin/route", "-n", "get", remote.host,
+                                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    output, _ = await route.communicate()
+    interface = re.search(r"interface: (\S+)", output.decode())
+    physical = interface is not None and interface.group(1).startswith(("en", "bridge"))
+    return "局域网直连" if physical and ipaddress.ip_address(remote.host).is_private else "直连"
 
 
 class DesktopSession:
@@ -38,8 +61,9 @@ class DesktopSession:
         self.stop = asyncio.Event()
         self.connected = asyncio.Event()
         self.channel = self.screen = self.input = self.reader = self.latest = None
-        self.active = False
+        self.active = self.started = self.leaving = self.peer_left = False
         self.error = None
+        self.route = "直连"
 
         @self.pc.on("connectionstatechange")
         def changed():
@@ -80,12 +104,25 @@ class DesktopSession:
             self.connected.set()
 
         @dc.on("message")
-        def input_event(raw):
-            if self.active and self.input and isinstance(raw, str) and len(raw) <= 256:
-                try:
-                    self.input.apply(json.loads(raw))
-                except (ValueError, RecursionError):
-                    pass
+        def message(raw):
+            if not isinstance(raw, str) or len(raw) > 256:
+                return
+            try:
+                data = json.loads(raw)
+            except (ValueError, RecursionError):
+                return
+            if isinstance(data, dict) and data.get("bye") is True:
+                self.peer_left = True
+                self.stop.set()
+            elif self.active and self.input:
+                self.input.apply(data)
+
+    def leave(self):
+        # 主动结束时先通知对端，对端据此区分主动停止和意外断线。
+        if self.channel and self.channel.readyState == "open":
+            self.channel.send(json.dumps({"bye": True}))
+            self.leaving = True
+        self.stop.set()
 
     def send(self, data):
         if not self.host and self.active and self.channel.readyState == "open":
@@ -131,7 +168,8 @@ class DesktopSession:
                     self.notify("answer", answer)
             await asyncio.wait_for(self.connected.wait(), 75 if self.host else 300)
             if not self.stop.is_set():
-                self.active = True
+                self.route = await connection_path(self.pc)
+                self.active = self.started = True
                 self.notify("active", self)
                 await self.stop.wait()
             if self.error:
@@ -147,6 +185,8 @@ class DesktopSession:
                 await asyncio.gather(self.reader, return_exceptions=True)
             if self.screen:
                 self.screen.stop()
+            if self.leaving:
+                await asyncio.sleep(0.3)
             await self.pc.close()
 class RemoteView:
     def __init__(self, parent, session, loop, disconnect):
@@ -157,7 +197,7 @@ class RemoteView:
         self.click_count = 1
         bar = ttk.Frame(parent)
         bar.pack(fill="x", pady=(0, 12))
-        ttk.Label(bar, text="远程桌面 · 已连接", font="TkHeadingFont").pack(side="left")
+        ttk.Label(bar, text=f"远程桌面 · {session.route}", font="TkHeadingFont").pack(side="left")
         ttk.Button(bar, text="断开连接", command=disconnect).pack(side="right")
         self.canvas = tk.Canvas(parent, background="#141619", highlightthickness=0, takefocus=True)
         self.canvas.pack(fill="both", expand=True)
@@ -263,7 +303,13 @@ class Window:
         self.events = queue.SimpleQueue()
         self.future = None
         self.generation = 0
-        self.view = None
+        self.view = self.session = self.link = self.request = None
+        self.host = self.browser = None
+        self.listen_error = None
+        self.starting = False
+        self.invite = None
+        self.nearby = []
+        self.page = None
         self.jobs = set()
         base = Path(sys._MEIPASS) if hasattr(sys, "_MEIPASS") else Path(__file__).resolve().parents[2] / "desktop/assets"
         self.mark = tk.PhotoImage(file=base / "mark.png").subsample(2)
@@ -294,9 +340,43 @@ class Window:
         self.panel = ttk.Frame(root, padding=24)
         self.panel.pack(side="left", fill="both", expand=True)
         self.actions = None
+        self.background(self.boot())
         self.home()
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self.root.after(50, self.poll)
+
+    def post(self, event, value=None):
+        self.events.put((None, event, value))
+
+    def background(self, coro):
+        async def owned():
+            task = asyncio.current_task()
+            self.jobs.add(task)
+            try:
+                await coro
+            finally:
+                self.jobs.discard(task)
+        return asyncio.run_coroutine_threadsafe(owned(), self.loop)
+
+    async def boot(self):
+        self.browser = Browser(lambda: self.post("browse", self.browser.services()))
+        if library().ts_permissions(0) == 3:
+            await self.listen()
+
+    async def listen(self):
+        if self.host or self.starting:
+            return
+        self.starting = True
+        host = Host(self.post)
+        try:
+            await host.start()
+        except OSError as error:
+            self.post("listen_error", f"无法在端口 {PORT} 接收连接：{error.strerror or error}")
+            return
+        finally:
+            self.starting = False
+        self.host = host
+        self.post("listening")
 
     def section(self, selected):
         if not self.rail.winfo_manager():
@@ -322,31 +402,26 @@ class Window:
         ttk.Button(self.actions, text=text, command=command,
                    default="active" if primary else "normal").pack(side="right", padx=(8, 0))
 
-    def home(self):
-        self.section("连接设备")
-        self.clear("连接设备", "选择已配对的 Mac，或使用邀请码连接新设备。")
-        records = saved_devices()
-        if records:
-            ttk.Style(self.root).configure("Devices.Treeview", rowheight=32)
-            table = ttk.Treeview(self.panel, style="Devices.Treeview", columns=("name", "address", "expires"), show="headings",
-                                 selectmode="browse", height=5)
-            for col, title, width in (("name", "设备名称", 150), ("address", "连接地址", 130), ("expires", "配对到期", 85)):
-                table.heading(col, text=title, anchor="w")
-                table.column(col, width=width, minwidth=50, anchor="w")
-            for i, (_, name, addr, _, end) in enumerate(records):
-                table.insert("", "end", iid=str(i), values=(name, addr, time.strftime("%m 月 %d 日", time.localtime(end))))
-            table.selection_set("0")
-            def connect():
-                if table.selection():
-                    self.start(False, saved=records[int(table.selection()[0])])
-            table.bind("<Double-1>", lambda _: connect())
-            table.bind("<Return>", lambda _: connect())
-            self.button("连接设备", connect, primary=True)
-            self.button("使用邀请码", lambda: self.start(False))
-            table.pack(fill="both", expand=True)
-        else:
-            self.button("使用邀请码连接", lambda: self.start(False), primary=True)
-            self.illustration("connect", "尚未配对设备", "首次连接时，请向共享方获取邀请码。")
+    def table(self, columns, rows):
+        ttk.Style(self.root).configure("Devices.Treeview", rowheight=32)
+        view = ttk.Treeview(self.panel, style="Devices.Treeview", columns=[c[0] for c in columns],
+                            show="headings", selectmode="browse", height=5)
+        for key, title, width in columns:
+            view.heading(key, text=title, anchor="w")
+            view.column(key, width=width, minwidth=50, anchor="w")
+        for key, values in rows:
+            view.insert("", "end", iid=key, values=values)
+        if rows:
+            view.selection_set(rows[0][0])
+        view.pack(fill="both", expand=True)
+        return view
+
+    def code_label(self, code):
+        ttk.Label(self.panel, text=code, font=(self.family, 34, "bold")).pack(anchor="w", pady=(0, 12))
+
+    @staticmethod
+    def until(end):
+        return time.strftime("%m 月 %d 日", time.localtime(end))
 
     def illustration(self, diagram, title, hint):
         box = ttk.Frame(self.panel)
@@ -357,22 +432,185 @@ class Window:
         ttk.Label(center, text=title, font=(self.family, 16, "bold")).pack(pady=(10, 3))
         ttk.Label(center, text=hint, wraplength=330, justify="center").pack()
 
+    def home(self):
+        self.page = self.home
+        self.section("连接设备")
+        self.clear("连接设备", "选择已配对的 Mac 发起连接，每次都需要对方允许。")
+        records = {record[0]: record for record in saved_devices()}
+        if not records:
+            self.button("添加设备", self.add_device, primary=True)
+            self.illustration("connect", "尚未配对设备", "在另一台 Mac 的「共享桌面」点「添加新设备」，再在这里添加它。")
+            return
+        reachable = {service["instance"] for service in self.nearby}
+        view = self.table((("name", "设备名称", 160), ("state", "状态", 110), ("expires", "配对到期", 90)),
+                          [(pin, (name, "局域网可达" if instance(pin) in reachable else "尚未发现", self.until(end)))
+                           for pin, name, _, _, end in records.values()])
+
+        def selected():
+            return records[view.selection()[0]] if view.selection() else None
+
+        def forget():
+            from tkinter import messagebox
+            record = selected()
+            if record and messagebox.askyesno("移除设备", f"从本机移除 {record[1]}？以后连接需要重新配对。", parent=self.root):
+                remove_device(record[0])
+                self.home()
+
+        view.bind("<Double-1>", lambda _: selected() and self.connect(saved=selected()))
+        view.bind("<Return>", lambda _: selected() and self.connect(saved=selected()))
+        self.button("连接设备", lambda: selected() and self.connect(saved=selected()), primary=True)
+        self.button("添加设备", self.add_device)
+        self.button("移除", forget)
+
+    def add_device(self):
+        self.page = self.add_device
+        self.section("连接设备")
+        self.clear("添加设备", "在另一台 Mac 的「共享桌面」点「添加新设备」，它会出现在下面。")
+        waiting = [s for s in self.nearby if s["fields"].get("pair") == "1"]
+        if waiting:
+            view = self.table((("name", "设备名称", 200), ("address", "地址", 140)),
+                              [(str(i), (s["fields"].get("name", "Mac"), s["address"])) for i, s in enumerate(waiting)])
+
+            def pick():
+                if view.selection():
+                    self.connect(target=waiting[int(view.selection()[0])])
+
+            view.bind("<Double-1>", lambda _: pick())
+            self.button("添加并连接", pick, primary=True)
+        else:
+            self.illustration("connect", "附近没有等待配对的 Mac", "两台 Mac 不在同一网络时，可以使用对方发来的邀请码。")
+        self.button("使用邀请码", self.invite_entry)
+        self.button("返回", self.home)
+
+    def invite_entry(self):
+        self.page = None
+        self.clear("使用邀请码", "粘贴共享方通过私聊发来的邀请码。")
+        field = tk.Text(self.panel, height=3, wrap="char", font=("TkFixedFont", 12))
+        field.pack(fill="x")
+        field.focus_set()
+
+        def submit():
+            parts = "".join(field.get("1.0", "end").split()).split("/")
+            if len(parts) != 3 or parts[0] != "TS4" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", parts[2]):
+                self.clear("邀请码无效", "请向共享方重新获取邀请码，邀请码以 TS4 开头。")
+                self.button("返回", self.add_device)
+                return
+            self.connect(target={"address": parts[1], "port": PORT, "pin": parts[2]})
+
+        self.button("连接", submit, primary=True)
+        self.button("返回", self.add_device)
+
     def share(self):
+        self.page = self.share
         self.section("共享桌面")
-        self.clear("共享桌面", "允许另一台 Mac 查看你的主屏幕并使用键鼠。")
-        self.button("开始共享", lambda: self.start(True), primary=True)
-        self.illustration("share", "等待你发起共享", "生成邀请后，你可以查看并批准连接请求。")
+        if self.host is None:
+            perms = library().ts_permissions(1)
+            if perms != 3:
+                screen = not perms & 1
+                name = "屏幕录制" if screen else "辅助功能"
+                pane = "Privacy_ScreenCapture" if screen else "Privacy_Accessibility"
+                self.clear("需要" + name + "权限", "在系统隐私设置中为 Townscroll 开启此权限。系统如提示重新打开应用，请按提示操作。")
+                self.button("重新检查", self.share, primary=True)
+                self.button("打开" + name + "设置", lambda: subprocess.Popen([
+                    "/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security?" + pane]))
+                return
+            if self.listen_error:
+                self.clear("无法共享桌面", self.listen_error)
+                self.button("重试", self.retry_listen, primary=True)
+                return
+            self.clear("共享桌面", "正在启动接收连接…")
+            self.background(self.listen())
+            return
+        if paused():
+            self.clear("远程接入已暂停", "已配对设备暂时无法连接本机。")
+            self.button("恢复接入", self.resume_access, primary=True)
+            return
+        if self.invite and self.host.pairing_open():
+            self.clear("添加新设备", "在另一台 Mac 上打开 Townscroll，进入「连接设备 → 添加设备」并选择本机。"
+                       "不在同一网络时，把下面的邀请码私发给对方。配对窗口 10 分钟后自动关闭。")
+            field = tk.Text(self.panel, height=3, wrap="char", font=("TkFixedFont", 12))
+            field.insert("1.0", self.invite)
+            field.configure(state="disabled")
+            field.pack(fill="x")
+
+            def copy():
+                self.root.clipboard_clear()
+                self.root.clipboard_append(self.invite)
+
+            self.button("复制邀请码", copy, primary=True)
+            self.button("关闭配对", lambda: self.loop.call_soon_threadsafe(self.host.close_window))
+            return
+        self.clear("共享桌面", "Townscroll 打开时，已配对设备可以请求控制本机，每次都需要你允许。")
+        controllers = {row[0]: row for row in trusted_controllers()}
+        if controllers:
+            view = self.table((("name", "已授权设备", 220), ("expires", "配对到期", 100)),
+                              [(key, (name, self.until(end))) for key, name, end in controllers.values()])
+
+            def revoke():
+                from tkinter import messagebox
+                if not view.selection():
+                    return
+                key, name, _ = controllers[view.selection()[0]]
+                if messagebox.askyesno("移除设备", f"移除 {name} 的授权？它将无法再连接本机。", parent=self.root):
+                    remove_device(key)
+                    if self.link and self.link.device_id == key:
+                        self.end_session()
+                    self.share()
+
+            self.button("添加新设备", self.open_window, primary=True)
+            self.button("移除授权", revoke)
+        else:
+            self.button("添加新设备", self.open_window, primary=True)
+            self.illustration("share", "还没有授权设备", "添加新设备后，对方即可从设备列表请求连接。")
+
+    def retry_listen(self):
+        self.listen_error = None
+        self.share()
+
+    def open_window(self):
+        async def opening():
+            self.invite = self.host.open_window()
+            self.post("window")
+        self.background(opening())
+
+    def resume_access(self):
+        set_paused(False)
+        self.share()
+
+    def approval(self, request):
+        self.page = None
+        self.request = request
+        self.section("共享桌面")
+        link = request.link
+        if request.code:
+            self.clear(f"允许 {link.name} 配对并控制本机？",
+                       f"来自 {link.ip}。请确认对方屏幕显示的配对码与下方一致。")
+            self.code_label(request.code)
+        else:
+            self.clear(f"允许 {link.name} 控制本机？", f"来自 {link.ip}。对方将能查看主屏幕并使用键盘和鼠标。")
+        self.button("允许", lambda: self.decide(True), primary=True)
+        self.button("拒绝", lambda: self.decide(False))
+
+    def decide(self, allowed):
+        request, self.request = self.request, None
+        if request:
+            self.loop.call_soon_threadsafe(lambda: request.decision.done() or request.decision.set_result(allowed))
+        if not allowed:
+            self.share()
 
     def options(self):
         from tkinter import messagebox
+        self.page = self.options
         self.section("配对管理")
-        self.clear("配对管理", "管理已保存的配对，或手动交换连接信息。")
+        self.clear("配对管理", "清除本机保存的全部配对，或手动交换连接信息。")
+
         def forget():
-            if messagebox.askyesno("清除配对", "清除本机全部配对？下次连接需要新的邀请码。", parent=self.root):
+            if messagebox.askyesno("清除配对", "清除本机全部配对？下次连接需要重新配对。", parent=self.root):
                 forget_devices()
                 self.home()
-        for name, label, fn in (("手动共享", "生成邀请", lambda: self.start(True, manual=True)),
-                                ("手动控制", "输入邀请", lambda: self.start(False, manual=True)),
+
+        for name, label, fn in (("手动共享", "生成邀请", lambda: self.manual(True)),
+                                ("手动控制", "输入邀请", lambda: self.manual(False)),
                                 ("本机配对记录", "清除记录…", forget)):
             ttk.Separator(self.panel).pack(fill="x")
             row = ttk.Frame(self.panel)
@@ -380,145 +618,244 @@ class Window:
             ttk.Label(row, text=name).pack(side="left")
             ttk.Button(row, text=label, command=fn).pack(side="right")
 
-    def start(self, host, manual=False, saved=None):
-        self.rail.pack_forget()
-        if host:
-            lib = library()
-            perms = lib.ts_permissions(1)
-            if perms != 3:
-                import subprocess
-                screen = not perms & 1
-                name = "屏幕录制" if screen else "辅助功能"
-                pane = "Privacy_ScreenCapture" if screen else "Privacy_Accessibility"
-                self.clear("需要" + name + "权限", "在系统隐私设置中为 Townscroll 开启此权限。系统如提示重新打开应用，请按提示操作。")
-                self.button("打开" + name + "设置", lambda: subprocess.Popen([
-                    "/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security?" + pane]))
-                self.button("重新检查", lambda: self.start(True, manual=manual))
-                self.button("返回", self.home)
-                return
-        self.host = host
+    def begin(self):
+        self.page = None
         self.generation += 1
         generation = self.generation
-        inbox = self.inbox = asyncio.Queue()
+        self.rail.pack_forget()
+
         def notify(event, data):
             self.events.put((generation, event, data))
 
+        return notify
+
+    def host_session(self, link):
+        notify = self.begin()
+        self.link = link
+        session = self.session = DesktopSession(True, notify)
+
         async def run():
             try:
-                pairing = None if manual else Pairing(notify, inbox, saved)
-                await DesktopSession(host, notify).run(inbox, pairing)
+                await session.run(None, link)
             except TimeoutError:
-                notify("error", "连接超时。请重新配对，并检查两端网络能否进行 UDP 直连。")
+                notify("error", "连接超时，未能建立画面传输。")
+            except Exception as error:
+                notify("error", str(error))
+            else:
+                notify("ended", "对方已断开连接。" if session.peer_left else
+                       f"连接意外中断。{RESUME} 秒内对方可以自动恢复。")
+            finally:
+                dropped = session.started and not session.leaving and not session.peer_left and session.error is None
+                self.host.finish(link, dropped)
+
+        self.future = self.background(run())
+        self.clear("正在连接", f"正在与 {link.name} 建立连接。")
+        self.button("停止共享", self.end_session)
+
+    def connect(self, saved=None, target=None):
+        notify = self.begin()
+        name = saved[1] if saved else target.get("fields", {}).get("name", "对方")
+
+        async def run():
+            record, pin, deadline = saved, saved[0] if saved else None, None
+            while True:
+                session = self.session = DesktopSession(False, notify)
+                viewer = Viewer(notify, saved=record, target=None if record else target, browser=self.browser)
+                failure = None
+                try:
+                    await session.run(None, viewer)
+                except Exception as error:
+                    failure = error
+                if session.started:
+                    pin = viewer.pin
+                    deadline = time.monotonic() + RESUME
+                dropped = not session.leaving and not session.peer_left and (session.started or failure is not None)
+                record = next((r for r in saved_devices() if r[0] == pin), None)
+                if dropped and record and deadline and time.monotonic() < deadline:
+                    notify("reconnecting", record[1])
+                    await asyncio.sleep(1)
+                    continue
+                if isinstance(failure, TimeoutError):
+                    notify("error", "连接超时。请确认两台 Mac 能互相访问，且对方已打开 Townscroll。")
+                elif failure:
+                    notify("error", str(failure))
+                else:
+                    notify("ended", "对方已停止共享。" if session.peer_left else "")
+                return
+
+        self.future = self.background(run())
+        self.clear("正在连接", f"正在查找 {name}。")
+        self.button("取消", self.end_session)
+
+    def manual(self, host):
+        if host and library().ts_permissions(1) != 3:
+            self.share()
+            return
+        notify = self.begin()
+        inbox = self.inbox = asyncio.Queue()
+        session = self.session = DesktopSession(host, notify)
+
+        async def run():
+            try:
+                await session.run(inbox, None)
+            except TimeoutError:
+                notify("error", "连接超时，请检查两端网络能否直连。")
             except Exception as error:
                 notify("error", str(error))
             else:
                 notify("ended", "")
-        async def owned():
-            task = asyncio.current_task()
-            self.jobs.add(task)
-            try:
-                await run()
-            finally:
-                self.jobs.discard(task)
-        self.future = asyncio.run_coroutine_threadsafe(owned(), self.loop)
+
+        self.future = self.background(run())
         if host:
-            self.clear("共享我的桌面", "正在生成邀请。请仅将邀请发给你信任的人。")
-            self.button("取消", self.cancel)
+            self.clear("手动共享", "正在生成邀请。")
+            self.button("取消", self.end_session)
         else:
-            if saved:
-                self.clear("正在连接", f"正在联系 {saved[1]}。请确认对方已点「共享我的桌面」。")
-                self.button("取消", self.cancel)
-            else:
-                self.input_screen("粘贴邀请", "请从共享方获取本次桌面邀请码。", "生成应答" if manual else "请求连接")
+            self.input_screen("粘贴邀请", "请从共享方获取本次连接邀请。", "生成应答")
 
     def input_screen(self, title, hint, action):
         self.clear(title, hint)
         field = tk.Text(self.panel, height=4, wrap="char", font=("TkFixedFont", 12))
         field.pack(fill="x")
         field.focus_set()
+
         def submit():
             token = "".join(field.get("1.0", "end").split())
             if not token:
                 return
             self.loop.call_soon_threadsafe(self.inbox.put_nowait, token)
-            self.clear("正在配对", "请保持两端窗口打开。")
-            self.button("取消", self.cancel)
-        self.button(action, submit, primary=True)
-        self.button("取消", self.cancel)
+            self.clear("正在连接", "请保持两端窗口打开。")
+            self.button("取消", self.end_session)
 
-    def decide(self, allowed):
-        self.loop.call_soon_threadsafe(self.inbox.put_nowait, allowed)
-        self.clear("正在连接" if allowed else "已拒绝", "正在处理本次请求。")
-        self.button("取消", self.cancel)
+        self.button(action, submit, primary=True)
+        self.button("取消", self.end_session)
+
+    def end_session(self):
+        session, future = self.session, self.future
+        if session and session.host and self.link:
+            set_paused(True)
+
+        def stop():
+            if session and session.active:
+                session.leave()
+            elif future:
+                future.cancel()
+
+        self.loop.call_soon_threadsafe(stop)
+        self.view = self.session = self.link = None
+        self.generation += 1
+        (self.share if session and session.host else self.home)()
+
+    def handle_global(self, event, value):
+        if event == "browse":
+            def summary(services):
+                return sorted((s["instance"], s["address"], s["fields"].get("pair")) for s in services)
+            changed = summary(value) != summary(self.nearby)
+            self.nearby = value
+            if changed and self.page in (self.home, self.add_device):
+                self.page()
+        elif event == "listening":
+            self.listen_error = None
+            if self.page == self.share:
+                self.share()
+        elif event == "listen_error":
+            self.listen_error = value
+            if self.page == self.share:
+                self.share()
+        elif event == "window":
+            if not self.host.pairing_open():
+                self.invite = None
+            if self.page == self.share:
+                self.share()
+        elif event == "request":
+            if self.session or self.request:
+                self.loop.call_soon_threadsafe(lambda: value.decision.done() or value.decision.set_result(False))
+            else:
+                self.approval(value)
+        elif event == "request_closed":
+            if self.request and self.request.link is value:
+                self.request = None
+                self.share()
+        elif event == "approved":
+            self.host_session(value)
 
     def poll(self):
         while not self.events.empty():
             generation, event, value = self.events.get()
+            if generation is None:
+                self.handle_global(event, value)
+                continue
             if generation != self.generation:
                 continue
-            if event == "approve":
-                self.clear("允许本次控制？", value)
-                self.button("允许本次连接", lambda: self.decide(True), primary=True)
-                self.button("拒绝", lambda: self.decide(False))
-            elif event == "pending":
-                self.clear("正在连接", value)
-                self.button("取消", self.cancel)
-            elif event in ("offer", "answer", "invite"):
+            if event == "pending":
+                self.clear("等待对方允许", value)
+                self.button("取消", self.end_session)
+            elif event == "code":
+                self.clear("核对配对码", "确认对方屏幕显示相同的配对码，并请对方点「允许」。")
+                self.code_label(value)
+                self.button("取消", self.end_session)
+            elif event == "reconnecting":
+                self.view = None
+                self.clear("正在重新连接", f"与 {value} 的连接中断，正在自动恢复。")
+                self.button("取消", self.end_session)
+            elif event in ("offer", "answer"):
                 offer = event == "offer"
-                self.clear("等待连接" if event == "invite" else ("发送邀请" if offer else "发送应答"),
-                           "已配对设备可直接连接；首次连接请私发下方邀请码（10 分钟有效）。" if event == "invite" else
-                           "复制配对码，通过可信的私聊渠道发给对方。")
+                self.clear("发送邀请" if offer else "发送应答", "复制下面的连接信息，通过可信的私聊渠道发给对方。")
                 field = tk.Text(self.panel, height=4, wrap="char", font=("TkFixedFont", 12))
                 field.insert("1.0", value)
                 field.configure(state="disabled")
                 field.pack(fill="x")
+
                 def copy(code=value):
                     self.root.clipboard_clear()
                     self.root.clipboard_append(code)
-                self.button("复制配对码", copy, primary=True)
+
+                self.button("复制", copy, primary=True)
                 if offer:
                     self.button("输入对方的应答", lambda: self.input_screen(
-                        "确认共享", "粘贴对方的应答。确认后，对方即可查看主屏幕并操作键鼠。", "允许本次连接"))
-                self.button("取消", self.cancel)
+                        "输入应答", "粘贴对方的应答。确认后，对方即可查看主屏幕并操作键鼠。", "允许连接"))
+                self.button("取消", self.end_session)
             elif event == "active":
-                if self.host:
-                    self.clear("正在共享主屏幕", "对方现在可以看到你的主屏幕，并使用键盘和鼠标操作。")
-                    self.button("停止共享", self.cancel)
+                if value.host:
+                    name = self.link.name if self.link else "对方"
+                    self.clear("正在被控制", f"{name} 正在查看并操作本机（{value.route}）。"
+                               "停止后，已配对设备需要你恢复接入才能再次连接。")
+                    self.button("停止共享", self.end_session, primary=True)
                 else:
                     for child in self.panel.winfo_children():
                         child.destroy()
                     self.root.geometry("960x640")
-                    self.view = RemoteView(self.panel, value, self.loop, self.cancel)
+                    self.view = RemoteView(self.panel, value, self.loop, self.end_session)
             else:
-                self.view = None
-                self.clear("连接已结束", value or "本次桌面连接已关闭。")
+                host = self.session is not None and self.session.host
+                self.view = self.session = self.link = None
                 self.generation += 1
-                self.button("返回", self.home)
+                self.section("共享桌面" if host else "连接设备")
+                self.clear("连接已结束", value or "本次连接已关闭。")
+                self.button("返回", self.share if host else self.home, primary=True)
         if self.view:
             self.view.draw()
         self.root.after(30, self.poll)
 
-    def cancel(self):
-        self.view = None
-        self.generation += 1
-        if self.future:
-            self.future.cancel()
-        self.home()
-
     def quit(self):
-        self.cancel()
         async def close_all():
-            tasks = tuple(self.jobs)
+            tasks = tuple(task for task in self.jobs if task is not asyncio.current_task())
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            if self.browser:
+                self.browser.close()
+            if self.host:
+                await self.host.close()
+
         closing = asyncio.run_coroutine_threadsafe(close_all(), self.loop)
+
         def finish():
             if not closing.done():
                 self.root.after(25, finish)
                 return
             self.loop.call_soon_threadsafe(self.loop.stop)
             self.root.destroy()
+
         finish()
 
 

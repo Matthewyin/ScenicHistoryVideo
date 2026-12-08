@@ -1,0 +1,87 @@
+---
+name: scenic-history-video
+description: 景点历史与人文地理科普短视频全链路工作流：从立项、史实考证与公版库排雷、口播与分段 TTS 锁轴、双地图 LOD 与工笔 3D 沙盘、按章节分段渲染逐段确认，到无损总装、三层标题、3:4 封面与发布文案交付。当用户要求制作景点历史视频、古建文旅科普短视频或按白塔/城门流程做一期时使用。
+---
+
+# 景点历史科普视频全链路（Scenic History Video）
+
+将一座或多座历史景点、古建或地标，从零产成可直接发布到小红书、视频号等平台的 `9:16` 竖屏科普视频、三层标题、`3:4` 封面与上架文案包。
+
+> **核心不变量**：**史实先于文案，配音时间轴先于分镜，风格样张先于分段渲染，按口播章节逐段出片、逐段经独立审核与用户确认后再做下一段，全部通过后无损流拷贝总装。**
+
+---
+
+## 全局默认约定（用户当前明确指令可随时覆盖）
+
+- **项目目录与版本保护**：`projects/<project-slug>/`；成片按 `v1 / v2 / v3 ...` 递增命名（**绝不覆盖历史版本**）；封面二次合成必须保留原始底图 `*-raw.png`。
+- **成片硬规格**：`1080×1920`（`9:16`），严格 CFR **`30 fps`（`30/1`）**，`h264 yuv420p bt709`，`AAC 48000 Hz stereo`，整轨两遍线性 `loudnorm` 至 `EBU R128 -14.0 ± 0.5 LUFS`、`True Peak ≤ -1.0 dBTP`、`LRA 3.5–7.0 LU`。
+- **默认水印**：`@和二咪一起逛北京`，半透明可商用免费艺术字体（如霞鹜文楷 `LxgwWenKai`），置于顶栏右上 **`x: 645..1040, y: 208..260`**（单镜净空，Step 5 在干净母版之上单独压制并支持插片时段动态避让）。
+- **本机与远端算力分离**：读取工作区 `.env` 与 `AGENTS.md`（零硬编码私有 IP/密钥）；外置公版库检索、口播定稿、照片净边打码、**所有云端 API 请求（云端 API Key 严禁外传远端）**、各阶段目视审核、用户拍板与 Step 6 封面文案留在本机；当配置了 `REMOTE_COMPUTE_SSH` 时，常驻 TTS/ASR、Blender 工笔 3D、OSM 三层 LOD 栅格化、视频清洗、Step 4 分段渲染与 Step 5 无损总装迁往远端执行（**严禁擅自本机装 Blender 或将 3D 沙盘降级为 2D 纸片动画**），启用时读取 [opt-remote-compute.md](./references/opt-remote-compute.md)。
+- **跨 Provider 异构盲审与派发前人工审批**：技能内不预设固定宿主、模型或推理强度；Step 1 一审、Step 2 二审（满足**“执笔 ≠ 一审 ≠ 二审”**三方底层 Provider 家族异构）、Step 3 ④ 路三维子 Agent 与 Stage 3.2 独立视觉盲审，**每次派发前均须实时拉取可用模型并停下交用户人工确认（严禁自动选型、静默派发或同模型自审）**，统一遵循 [orchestration-and-audit.md](./references/orchestration-and-audit.md)。
+
+---
+
+## 竖屏黄金甜区硬约束（`1080×1920`，全片强制执行）
+
+默认面向**视频号 / 小红书**全宽甜区构图（仅当具体项目显式声明发抖音并需右侧交互避让时，才例外启用窄栏）：
+
+| 纵向区间 (`px`) | 分区 | 硬性规范 |
+| --- | --- | --- |
+| `y: 0 .. 200` | 顶部平台避让区 | 手机状态栏/搜索栏区；仅底图延展，**`0` 文字 / `0` 水印 / `0` 关键主体** |
+| `y: 205 .. 265` | 顶栏统一区 | 左上章节签 `x: 42..560`（连载专题可带轻量进度如`北京内九门 · 第3站`）；右上账号水印 `x: 645..1040`（单镜净空） |
+| `y: 280 .. 1410` | **核心视觉甜区（`x: 36..1044`，`1008×1130`）** | 默认全宽满幅**单画面仅 `1` 图或 `1` 视频**，底边锚定 `y ≈ 1380..1410`；**除年代演进镜外一律删除白底/红顶多行 PPT 总结文字卡**；分格等宽对齐 `x: 36..1044` |
+| `y: 1420 .. 1490` | 底部主字幕甜区 | 无黑框白晕墨字（深墨 `#15171A` + `6px` 纯白外描边 + 柔投影，粗体 `41px`，居中 `y = 1455`，**单行 `≤ 16` 字、停留 `≥ 0.9s`**）；画面文字禁入 `y >= 1412` |
+| `y: 1500 .. 1920` | 底部平台避让区 | 平台文案栏与进度条区；仅背景延展，**`0` 字幕 / `0` 正文 / `0` 图源注脚** |
+
+---
+
+## 按需加载路由表（进入对应阶段时再读取，未启用分支零加载）
+
+| 阶段 / 触发条件 | 必读参考分册 | 配套确定性脚本 |
+| --- | --- | --- |
+| **Phase 0 立项建目录** | 本文件 Phase 0 | [scripts/init_project.py](./scripts/init_project.py) |
+| **所有子 Agent / 跨 Provider 盲审派发与验收** | [references/orchestration-and-audit.md](./references/orchestration-and-audit.md) | `shasum -a 256` + 各阶段校验脚本 |
+| **Step 1 史实考证、公版库检索与坐标图文反校** | [references/step1-research.md](./references/step1-research.md) | [scripts/check_coords_and_commons.py](./scripts/check_coords_and_commons.py) |
+| **Step 2 口播写稿、首屏钩子绑定与分段 TTS** | [references/step2-script-and-tts.md](./references/step2-script-and-tts.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py) |
+| **Step 3 双路并行、素材净边打码与双地图 LOD** | [references/step3-assets-and-maps.md](./references/step3-assets-and-maps.md) | — |
+| *└─ 按需：含已毁/剧变古建演变或结构沙盘* | [references/opt-3d-sandbox.md](./references/opt-3d-sandbox.md) | — |
+| *└─ 按需：配置了 `REMOTE_COMPUTE_SSH` 远端节点* | [references/opt-remote-compute.md](./references/opt-remote-compute.md) | — |
+| **Step 4 分段渲染确认 & Step 5 无损总装终审** | [references/step4-5-render-and-master.md](./references/step4-5-render-and-master.md) | [scripts/qc_video_master.py](./scripts/qc_video_master.py) |
+| *└─ 按需：含 Citywalk 实地漫步路线段落* | [references/opt-citywalk-cats.md](./references/opt-citywalk-cats.md) | — |
+| **Step 6 三层标题、A–H 封面与发布文案包** | [references/step6-cover-and-publish.md](./references/step6-cover-and-publish.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py) |
+
+---
+
+## 标准状态机与阶段门禁（Phase 0 + Step 1–6）
+
+### Phase 0：立项与目录初始化
+1. 与用户确认选题范围、景点清单、**成片档位**（`slice 60–90s` / `standard 2.5–3.5min` / `deep 4–5min`）及短名 `<project-slug>`。
+2. 运行 `python3 <skill-dir>/scripts/init_project.py --slug <project-slug> --tier <tier> [--with-3d]` 初始化标准目录树与 `research/资料阶段计划.md`，补齐检索范围、T1/T2/T3 分工与当前执笔模型标识（一审/二审模型留待各自派发前实时拉取供用户确认）。
+
+### Step 1：历史考证、素材快筛与独立一审（读取 `step1-research.md` + `orchestration-and-audit.md`）
+- **执行**：并行推进 **T1**（查一级文保批文逐字原名、区分现行/历史门牌、摸清近 2 年开放现状、锁定绑定 OSM 建筑本体的 WGS84 坐标并跑 `check_coords_and_commons.py coords`）与 **T2**（扫 `PD_MATERIALS_ROOT` 剔除 `EXCLUDE / NONCOMMERCIAL / RESTORED` 导出 `research/pd-previews/` RGB 预览，外部缺镜跑 `check_coords_and_commons.py commons` 前置验活，一手古图/原印题签双向反校空间形制）。
+- **产出**：`research/资料笔记.md`（含 `4–12` 条《史实防错红线清单》）+ `research/本地素材盘点与缺镜清单.md` + `research/审核记录-资料阶段.md`。
+- **门禁**：**经用户人工确认跨 Provider 模型**派发 **T3** 盲审；原稿 `SHA-256` 未变且 T3 三大维度全 `PASS`（新发现错标项由主会话回写 `EXCLUDE.md`）后，方可进入 Step 2。
+
+### Step 2：口播共创、独立史实二审与分段 TTS 锁轴（读取 `step2-script-and-tts.md` + `orchestration-and-audit.md`）
+- **执行**：选定 A/B/C 口播骨架写 `口播稿-v1.md`——头部强制绑定 4 类纯旁白 `【首屏 0–3s 画面】` 之一，多景点模式 B 确立客观史实梯度标尺，漫步段用路过场景触发句切入，严守双端出行琐事禁区（禁步行距离、票价、公交、预约、开闭馆时间）与禁廉价惊叹词，跑 `check_subtitles_and_copy.py copy --require-hook-screen` 自检。
+- **二审门禁（送 TTS 前硬阻断）**：同时剔除执笔与一审两个 Provider 家族，**经用户人工确认二审模型**派发盲审产出 `research/审核记录-口播阶段.md`；拿到 `PASS` 后正式冻结 `口播稿-v1.md`（**冻结后严禁改正文**）。
+- **TTS 锁轴门禁**：剥离编导标记，按 `30–65` 字分段合成 `tts/segments/seg_XX.wav`（常规 `1.1x`、`climax` 降回 `0.95x–1.0x` 插气口），调用 `ForcedAligner` 二次拆短为单行 `≤ 16` 字、`≥ 0.9s` 的 `.srt` 并跑通 `check_subtitles_and_copy.py subtitles`；**经用户试听确认母带与节奏**后冻结 `tts/manifest.json`。
+
+### Step 3：双路并行资产制备与单一汇合门禁（读取 `step3-assets-and-maps.md`，按需加 `opt-3d-sandbox.md` / `opt-remote-compute.md`）
+- **Stage 3.0 开工门禁**：锁定真老照（`100%` 保留禁 3D 替代）/现代打码图清单、唯一 2 套地图空间框与 3D `SHOT_SPECS`；启用 ④ 路 3D 沙盘时**先向用户提交「子 Agent 规划」获批**。
+- **Stage 3.1 双路并行**：主会话跑 `② 古地图先行出局部去缝底图 → ③ OSM 三层几何 LOD 实测图 → ① 照片裁净白边边框、现代实景图可辨人脸与车牌 100% 打马赛克、视频静音去台标 30/1 CFR`；④ 路子 Agent 独立写 `render/sandbox_3d/` 单进程跑 `--mode qc` 并读图自修 `≤ 2` 轮（并行期同目录按前缀写隔离，**严禁 `rsync --delete`**）。
+- **Stage 3.2 汇合门禁**：主会话拼装 `3–7` 张静态样张 → **提交审核「子 Agent 规划」获批**后执行 `1` 次跨供应商独立视觉盲审（`research/审核记录-视觉资产阶段.md` `PASS`）→ **`1` 次用户拍板确认样张** → 启动远端双进程全量 3D 批渲。
+
+### Step 4：按口播章节分段渲染与逐段拍板（读取 `step4-5-render-and-master.md`，含漫步段加 `opt-citywalk-cats.md`）
+- **执行**：锁定总帧数 `N = round(T_total * 30)`，按口播自然章节在段间气口切分 `4–5` 段（短切片 `2–3` 段，左闭右开 `[f_start, f_end)`），严守单主体、去 PPT 卡、原位直标 `spot-label` 禁长引线、双地图屏幕空间语义缩放（及 Citywalk 双猫贴路跑抵 5 层 Z 序）；每段产出无音无水印 `chunk_0k_video.mp4`（段首 IDR）+ 带声 `chunk_0k_preview.mp4`。
+- **逐段三重门禁（一段不过，绝不做下段）**：① 本段 `--domcheck`、`qc_video_master.py --chunk-only` 与 `Chunk 01` 首画首音联检通过 → ② 独立抽帧甜区复核 `PASS` → ③ **向用户交付 `chunk_0k_preview.mp4` 与拼图并收到明确通过回复**，再启动下一段。
+
+### Step 5：无损流拷贝拼接、混音水印与终审（读取 `step4-5-render-and-master.md` + `orchestration-and-audit.md`）
+- **执行**：全部 `chunk_0k_video.mp4` 经 `ffmpeg -f concat -safe 0 -c:v copy` 秒级无损拼接；在**整条连续音轨上一次性**合流插片 + 口播母带 + 经用户确认的 Pixabay 分段 BGM（或 `--no-bgm` 纯干声）并跑两遍线性 `loudnorm`（严禁分段压 AAC / 分段 `loudnorm` 硬拼），产出无水印母版 `*-成片-v1.mp4`，再单独压制右上动态避让水印版 `*-水印版.mp4` 与 `.srt`（局部微调只重渲对应单段 `chunk` 秒级重拼）。
+- **终审门禁**：跑通 `qc_video_master.py` 全项机检与甜区绿框抽帧，独立终审落盘 `审核记录-成片-vN.md` 全项 `PASS`，清理临时预览（保留定稿 `chunk_0k_video.mp4` 缓存）后交付。
+
+### Step 6：三层标题、`3:4` 封面与发布文案包（读取 `step6-cover-and-publish.md`）
+- **门禁 1（先拍板标题）**：产出互补不重复的三层标题（封面主标 `8–12` 字单点信号色切词 / 视频号 `≤ 16` 字 / 小红书 `≤ 20` 字），跑 `check_subtitles_and_copy.py copy` 实核字数与禁词，交用户拍板锁定封面主标。
+- **门禁 2（确认风格再出 `3:4` 封面）**：按“已定主标钩子 × 现有最佳素材”从 `A–H` 母版池推荐 `1` 主推 + `2` 备选供用户确认；优先确定性合成（AI 底图必留 `*-raw.png`、现代实景人脸车牌打码、手书碑刻裁 `3–5` 行像素级嵌回），通过 `240–320px` 双列缩略可读性目检。
+- **最终交付**：汇总含 Step 1 核实官方门牌地址且过禁词脚本的小红书正文包、`3:4` 封面、三层标题、水印版/无水印母版与 `.srt` 可点击路径清单。

@@ -1,0 +1,59 @@
+# scenic-history-video（景点历史科普视频全链路 Skill）
+
+将一座或多座历史景点、古建或城市遗迹，按确定性门禁从零产成可直接发布到小红书、视频号等平台的 **`9:16` 竖屏科普视频（`1080×1920`, `30/1` CFR）、三层标题、`3:4` 封面与发布文案包**。
+
+## 核心特点
+
+- **史实与配音锁轴先行**：写稿前完成两层史实检索、OSM 建筑本体 WGS84 坐标球面/象限核验、本地公版库排雷及 Wikimedia Commons 免验证 API 图源验活；支持“执笔 ≠ 一审 ≠ 二审”跨底层模型厂商（Provider 家族）盲审与 `SHA-256` 防篡改闭环。
+- **渐进式按需加载架构**：主入口 `SKILL.md` 仅承担全局甜区契约与状态机路由；9 份阶段/可选分册（含零成本 Blender `Cycles + Freestyle` 工笔 3D 历史演变沙盘、双地图三层 LOD 语义缩放、Citywalk 双猫 5 层 Z 序、远端算力分离）按触发条件懒加载。
+- **按口播章节分段拍板与无损总装**：按自然章节切分左闭右开 `[f_start, f_end)` 帧区间，逐段过机检与人工确认后再进入下一段；终局 `-c:v copy` 秒级无损流拷贝拼接 + 整轨两遍线性 `loudnorm`（`-14.0 LUFS`，`LRA 3.5–7.0 LU`），局部返修无需重渲全片。
+- **内置 4 个确定性校验脚本**：覆盖目录初始化、坐标/图源 API 验活、单行短字幕与三层标题精确字数/禁词拦截、成片 `ffprobe / ebur128 / blackdetect` 机检与全宽甜区参考线抽帧。
+
+## 安装
+
+```bash
+npx -y skills add Matthewyin/ScenicHistoryVideo -g --all
+```
+
+## 快速开始
+
+安装后在支持 Agent Skills 的客户端（Claude Code、Codex、Antigravity、Orca 等）中调用：
+
+> 使用 `$scenic-history-video` 从史实考证到成片封面制作一期景点历史科普短视频。
+
+## 仓库结构
+
+```text
+ScenicHistoryVideo/
+├── README.md
+└── skills/
+    └── scenic-history-video/
+        ├── SKILL.md                                 # 主入口：竖屏甜区契约、按需加载路由表与 6 阶段门禁
+        ├── agents/
+        │   └── openai.yaml                          # Agent UI 元数据
+        ├── references/
+        │   ├── orchestration-and-audit.md           # 跨 Provider 异构选型人工审批、SHA-256 防篡改与表 A–D 盲审清单
+        │   ├── step1-research.md                    # 两层检索、公版库排雷、6 类高发史实坑与古图题签双向反校
+        │   ├── step2-script-and-tts.md              # A/B/C 口播骨架、4 类纯旁白首屏 0–3s 绑定与分段 TTS 锁轴
+        │   ├── step3-assets-and-maps.md             # 双路并行微 DAG、照片净边/人脸车牌打码与双地图三层 LOD
+        │   ├── step4-5-render-and-master.md         # 五大排版铁律、分段逐段拍板、-c:v copy 无损总装与混音水印
+        │   ├── step6-cover-and-publish.md           # 三层标题、A–H 八套 3:4 封面母版池智能推荐与发布文案包
+        │   ├── opt-3d-sandbox.md                    # [按需] 零成本 Blender 工笔 3D 演变沙盘五大 NPR 防坑工艺
+        │   ├── opt-citywalk-cats.md                 # [按需] Citywalk 贴路禁飞线、双猫跑抵嵌图与 5 层 Z 序
+        │   └── opt-remote-compute.md                # [按需] 本机与远端算力分离、前缀白名单同步与常驻语音保护
+        └── scripts/
+            ├── init_project.py                      # 初始化 projects/<slug>/ 标准目录树与资料阶段计划
+            ├── check_coords_and_commons.py          # OSM 坐标 Haversine/象限核验 + Commons API 批量验活
+            ├── check_subtitles_and_copy.py          # SRT 单行/时长/零编导词校验 + 标题字数与双端禁词门禁
+            └── qc_video_master.py                   # 成片 CFR/帧数/音频 MD5/ebur128/零黑帧机检与甜区绿框抽帧
+```
+
+## 运行依赖
+
+- 支持 Agent Skills 的客户端
+- **Python 3.10+**（运行 `scripts/` 下的确定性校验工具）
+- **FFmpeg & FFprobe**（含 `libx264`、`loudnorm`、`ebur128`、`blackdetect`、`drawbox` 滤镜）
+- **可选扩展**（按项目启用模块按需配置于工作区 `.env`）：
+  - `PD_MATERIALS_ROOT`：本地只读公版历史影像库路径
+  - `TTS_BASE_URL` / `ASR_BASE_URL`：本地或远端语音合成与字级强制对齐服务端点
+  - `REMOTE_COMPUTE_SSH` / `REMOTE_BLENDER_BIN`：**Blender 4.x/5.x**（启用工笔 3D 历史演变沙盘时使用）

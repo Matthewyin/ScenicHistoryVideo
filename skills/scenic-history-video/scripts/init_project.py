@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""初始化景点历史视频项目的标准目录树与基础阶段计划骨架。"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+BASE_DIRS = (
+    "research/pd-previews",
+    "tts/segments",
+    "assets",
+    "footage",
+    "bgm",
+    "render/chunks",
+    "cover-image/prompts",
+)
+
+SANDBOX_3D_DIRS = (
+    "render/sandbox_3d",
+    "render/gongbi_assets/qc",
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="初始化 scenic-history-video 标准项目目录")
+    parser.add_argument("--slug", required=True, help="英文/拼音短名，仅含小写字母、数字和连字符")
+    parser.add_argument("--workspace", default=".", help="工作区根目录（默认当前目录）")
+    parser.add_argument("--tier", choices=("slice", "standard", "deep"), default="standard", help="成片定位档位")
+    parser.add_argument("--with-3d", action="store_true", help="同步创建工笔 3D 沙盘子目录")
+    args = parser.parse_args()
+
+    if not SLUG_PATTERN.fullmatch(args.slug):
+        print(f"[FAIL] 非法项目短名 {args.slug!r}：仅允许小写字母、数字与连字符（如 beijing-xuanwumen）", file=sys.stderr)
+        return 1
+
+    ws = Path(args.workspace).expanduser().resolve()
+    proj = ws / "projects" / args.slug
+    dirs = list(BASE_DIRS) + (list(SANDBOX_3D_DIRS) if args.with_3d else [])
+
+    for rel in dirs:
+        (proj / rel).mkdir(parents=True, exist_ok=True)
+
+    tier_label = {
+        "slice": "引流切片（60–90s，建议 360–550 字）",
+        "standard": "标准竖屏科普（2.5–3.5min，建议 950–1350 字）",
+        "deep": "深度策展（4–5min，建议 1450–1850 字）",
+    }[args.tier]
+
+    plan_path = proj / "research" / "资料阶段计划.md"
+    created_plan = False
+    if not plan_path.exists():
+        plan_path.write_text(
+            f"# 《{args.slug}》资料阶段计划\n\n"
+            f"- **项目目录**：`projects/{args.slug}/`\n"
+            f"- **成片档位**：{tier_label}\n"
+            f"- **执行分工**：T1（史实考证、标准门牌、OSM 建筑实体 WGS84 坐标）‖ "
+            f"T2（本地公版库检索、RGB 裁切预览与外部缺镜 API 快筛）→ "
+            f"T3（经用户人工确认跨 Provider 模型后派发独立盲审）\n"
+            f"- **一审过关门禁**：原稿 `SHA-256` 未变，且史实门牌坐标、图源版权与目视核验、跨文档图文一致性三项全 `PASS`。\n",
+            encoding="utf-8",
+        )
+        created_plan = True
+
+    print(f"[PASS] 项目目录已就绪：{proj}")
+    print(f"  - 子目录数：{len(dirs)}（含 3D 沙盘目录：{args.with_3d}）")
+    print(f"  - 资料阶段计划：{'新建' if created_plan else '保留既有文件'} ({plan_path.name})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

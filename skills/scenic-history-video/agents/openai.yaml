@@ -1,0 +1,4 @@
+interface:
+  display_name: "scenic-history-video（景点历史科普视频）"
+  short_description: "景点历史考证、分段TTS、双地图LOD、工笔3D沙盘与竖屏视频总装工作流"
+  default_prompt: "使用 $scenic-history-video 从史实考证到成片封面制作一期景点历史科普短视频。"

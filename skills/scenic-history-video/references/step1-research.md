@@ -15,7 +15,7 @@ Step 1 在写口播稿前把**史实红线、现行门牌、无偏坐标与核�
 | **第二层-B：门牌与近 2 年现状** | 民政标准地名公示/街道政务公告、场馆官方公告或预约渠道、近 2 年主流官媒一手报道 | 区分“现行导航门牌”与“历史旧门牌/旧址现今方位”；摸清腾退闭馆、修缮围挡或重张动态 |
 | **第二层-C：精确 WGS84 坐标** | OpenStreetMap（建筑实体 `way` / `relation` / `node`）、Wikidata、Mapcarta | **严禁用带 GCJ-02 偏移的国内商业地图或维基未核验坐标充当 WGS84** |
 | **第二层-D：公版历史影像与古图** | Wikimedia Commons MediaWiki API、Internet Archive、Library of Congress、书格（Shuge）及明确 `CC0 / Public Domain` 馆藏开放接口 | **禁第三方 AI 上色/修复版（`RESTORED`）；严禁强闯、计算等待或绕过反爬验证/PoW 门禁**（遇门禁即停，改走免验证 API、本地目录或请用户浏览器协助导出） |
-| **第二层-E：配乐 BGM（Step 5 用）** | `https://pixabay.com/zh/music/` 实查曲目原页（`--no-bgm` 纯干声模式跳过） | 仅选无 Content ID 风险的纯器乐无人声曲目，严禁编造链接 |
+| **第二层-E：配乐 BGM（Step 5 用）** | 先枚举三级候选（`.env` `BGM_LIBRARY_ROOT`、`./bgm-library/`、`$(git rev-parse --path-format=absolute --git-common-dir)/../bgm-library/`；配置无效或任意两处及以上同时存在但 `realpath`/`samefile` 未指向同一物理目录即报错停止）定位唯一共享库并查共享总台账 `<库根>/AUDIO_CREDITS.md`，**同步**去 `https://pixabay.com/zh/music/` 实查曲目原页（`--no-bgm` 纯干声模式跳过） | 本地匹配与网站新备选一并呈现；仅选无 Content ID 风险的纯器乐无人声曲目，严禁编造链接；新下载外部完整 BGM 原曲按 `SHA-256` 去重独占存入共享库并登记共享总台账 `<库根>/AUDIO_CREDITS.md`，单项目 `projects/<slug>/bgm/` 通过软链引用共享库原曲并维护本片混音分账 `bgm/AUDIO_CREDITS.md`（允许按需留存本片推荐清单、SFX 音效与裁剪混音派生轨） |
 
 ---
 

@@ -78,7 +78,7 @@ description: 景点历史与人文地理科普短视频全链路工作流：从�
 - **逐段三重门禁（一段不过，绝不做下段）**：① 本段 `--domcheck`、`qc_video_master.py --chunk-only` 与 `Chunk 01` 首画首音联检通过 → ② 独立抽帧甜区复核 `PASS` → ③ **向用户交付 `chunk_0k_preview.mp4` 与拼图并收到明确通过回复**，再启动下一段。
 
 ### Step 5：无损流拷贝拼接、混音水印与终审（读取 `step4-5-render-and-master.md` + `orchestration-and-audit.md`）
-- **执行**：全部 `chunk_0k_video.mp4` 经 `ffmpeg -f concat -safe 0 -c:v copy` 秒级无损拼接；在**整条连续音轨上一次性**合流插片 + 口播母带 + 经用户确认的 Pixabay 分段 BGM（或 `--no-bgm` 纯干声）并跑两遍线性 `loudnorm`（严禁分段压 AAC / 分段 `loudnorm` 硬拼），产出无水印母版 `*-成片-v1.mp4`，再单独压制右上动态避让水印版 `*-水印版.mp4` 与 `.srt`（局部微调只重渲对应单段 `chunk` 秒级重拼）。
+- **执行**：全部 `chunk_0k_video.mp4` 经 `ffmpeg -f concat -safe 0 -c:v copy` 秒级无损拼接；在**整条连续音轨上一次性**合流插片 + 口播母带 + 经用户确认的分段 BGM（枚举三级候选（`.env` `BGM_LIBRARY_ROOT`、`./bgm-library/`、Git 主仓 `../bgm-library/`）并经任意多级命中 `realpath`/`samefile` 防分裂校验定位唯一共享库 `bgm-library/` 并先查共享总台账 `<库根>/AUDIO_CREDITS.md`，**同步**去 `https://pixabay.com/zh/music/` 实查无 Content ID 新备选合并拍板，新下载外部完整 BGM 去重独占存入共享库并登记总台账，单项目 `bgm/` 引用软链并维护本片分账 `bgm/AUDIO_CREDITS.md`；或 `--no-bgm` 纯干声）并跑两遍线性 `loudnorm`（严禁分段压 AAC / 分段 `loudnorm` 硬拼），产出无水印母版 `*-成片-v1.mp4`，再单独压制右上动态避让水印版 `*-水印版.mp4` 与 `.srt`（局部微调只重渲对应单段 `chunk` 秒级重拼）。
 - **终审门禁**：跑通 `qc_video_master.py` 全项机检与甜区绿框抽帧，独立终审落盘 `审核记录-成片-vN.md` 全项 `PASS`，清理临时预览（保留定稿 `chunk_0k_video.mp4` 缓存）后交付。
 
 ### Step 6：三层标题、`3:4` 封面与发布文案包（读取 `step6-cover-and-publish.md`）

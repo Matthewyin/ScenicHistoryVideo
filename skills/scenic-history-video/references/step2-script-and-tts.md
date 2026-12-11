@@ -40,7 +40,7 @@
 ### 4. 写稿通用红线与冻结前自检
 - **定稿前复述答案核验**：用观众的话说出开头引起的主要疑问，并指出稿中回答它的那句话、实物或画面（问成因有史料解释，问变迁见关键转折，问分辨给可见区别）。
 - **出行琐事双端禁入红线（口播与 Step 6 发布文案通用）**：游览/漫步只讲**“向哪走、沿途有什么看点”**；**严禁出现步行距离（多少米/多少公里）、门票费用（免费/多少钱）、坐什么公交车、是否需要预约、哪天闭馆/开放时间**（不限制历史科普段作为知识点的古建实测高度/长度）。
-- **术语限流与声线人设**：连续 `30s` 内生僻专名 `≤ 2` 个且即用即译为口语短句（删书面长从句）；所选 TTS 音色的性别、年龄感与亲和度必须与账号人设及口播自称一致。
+- **术语限流与声线人设**：连续 `30s` 内生僻专名 `≤ 2` 个且即用即译为口语短句（删书面长从句）；按立项时选定的音色试听并调整表达及口播自称，使其与账号人设一致。
 - **二审与冻结门禁**：初稿落盘为 `口播稿-v1.md` 后，先跑确定性自检：
   ```bash
   python3 <skill-dir>/scripts/check_subtitles_and_copy.py copy --narration-file projects/<slug>/口播稿-v1.md --require-hook-screen
@@ -62,6 +62,6 @@
 5. **数字读法与多音字清单**：公元年份逐字读（`1271年`→`一二七一年`、`1780年`→`一七八零年`），高度/数量/时长按数值读（`51米`→`五十一米`）；提前列出全稿生僻字、古建/宗教专名与多音字注音（如 `覆钵 fù bō`、`装藏 zhuāng zàng`、`藏式 zàng shì`、`经幢 jīng chuáng`、`佛传 fó zhuàn`、`相轮 xiāng lún`、`塔刹 tǎ chà`、`重见天日 chóng` 等）按引擎机制锁定读音。
 
 ### 2. 服务端路由、`tts/manifest.json` 契约与试听门禁
-- **读取工作区配置（零硬编码 IP）**：优先读取工作区 `.env`、`AGENTS.md` 与 `tts-voice-library/README.md` 的 `TTS_BASE_URL`、`ASR_BASE_URL` 及离线模型快照路径，向用户确认音色；调用远端 `mlx_audio.server` 时请求须加 `--noproxy '*'`，TTS 传 `response_format="wav"` 与 `lang_code="Chinese"`（勿传 `"zh"`）；`Base` 零样本克隆须先将参考 WAV 上传至远端主机路径再填 `ref_audio` 与逐字准确的 `ref_text`；中文短字幕对齐调用 `ForcedAligner`（`response_format="ndjson"` 解析 `items`）。
+- **读取工作区配置（零硬编码 IP）**：优先读取工作区 `.env`、`AGENTS.md` 与 `tts-voice-library/README.md` 的 `TTS_BASE_URL`、`ASR_BASE_URL` 及离线模型快照路径，读取立项时抽中的参考 WAV 与同名 TXT；调用远端 `mlx_audio.server` 时请求须加 `--noproxy '*'`，TTS 传 `response_format="wav"` 与 `lang_code="Chinese"`（勿传 `"zh"`）；`Base` 零样本克隆须先将参考 WAV 上传至远端主机路径再填 `ref_audio` 与逐字准确的 `ref_text`；中文短字幕对齐调用 `ForcedAligner`（`response_format="ndjson"` 解析 `items`）。
 - **标准产物**：保留每句无损 `tts/segments/seg_XX.wav`、归一化完整母带（`.wav` + `.mp3`）及 `tts/manifest.json`（每条含 `id`、`paragraph`、`tone`、`text`、二次拆短 `subtitles` 数组、`start` / `end` / `duration` 精确到 `0.001s`、`speed`）。
 - **门禁**：ASR 转写比对 + 抽听排查吞字/尾噪/爆音/多音字误读 + 专项复听 `climax` 呼吸张力 → 交付母带经用户试听确认倍速与节奏后，正式冻结 `tts/manifest.json`。

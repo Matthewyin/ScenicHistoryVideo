@@ -7,7 +7,7 @@
 - **史实与配音锁轴先行**：写稿前完成两层史实检索、OSM 建筑本体 WGS84 坐标球面/象限核验、本地公版库排雷及 Wikimedia Commons 免验证 API 图源验活；支持“执笔 ≠ 一审 ≠ 二审”跨底层模型厂商（Provider 家族）盲审与 `SHA-256` 防篡改闭环。
 - **渐进式按需加载架构**：主入口 `SKILL.md` 仅承担全局甜区契约与状态机路由；9 份阶段/可选分册（含零成本 Blender `Cycles + Freestyle` 工笔 3D 历史演变沙盘、双地图三层 LOD 语义缩放、Citywalk 双猫 5 层 Z 序、远端算力分离）按触发条件懒加载。
 - **按口播章节分段拍板与无损总装**：按自然章节切分左闭右开 `[f_start, f_end)` 帧区间，逐段过机检与人工确认后再进入下一段；终局 `-c:v copy` 秒级无损流拷贝拼接 + 整轨两遍线性 `loudnorm`（`-14.0 LUFS`，`LRA 3.5–7.0 LU`），局部返修无需重渲全片。
-- **内置 4 个确定性校验脚本**：覆盖目录初始化、坐标/图源 API 验活、单行短字幕与三层标题精确字数/禁词拦截、成片 `ffprobe / ebur128 / blackdetect` 机检与全宽甜区参考线抽帧。
+- **内置制作与校验脚本**：覆盖目录初始化、坐标/图源 API 验活、单行短字幕与三层标题精确字数/禁词拦截、成片 `ffprobe / ebur128 / blackdetect` 机检与全宽甜区参考线抽帧。
 
 ## 安装
 
@@ -20,6 +20,8 @@ npx -y skills add Matthewyin/ScenicHistoryVideo -g --all
 安装后在支持 Agent Skills 的客户端（Claude Code、Codex、Antigravity、Orca 等）中调用：
 
 > 使用 `$scenic-history-video` 从史实考证到成片封面制作一期景点历史科普短视频。
+
+每部新片开工先问「本片旁白用人声还是 AI声？」 确定配音类别后，技能从工作区音色库对应类别中随机选取一份单声道参考，全片沿用。有声成片输出 48 kHz AAC 立体声。
 
 ## 仓库结构
 
@@ -43,6 +45,7 @@ ScenicHistoryVideo/
         │   └── opt-remote-compute.md                # [按需] 本机与远端算力分离、前缀白名单同步与常驻语音保护
         └── scripts/
             ├── init_project.py                      # 初始化 projects/<slug>/ 标准目录树与资料阶段计划
+            ├── pick_voice.py                        # 从用户确认的类别中随机选择单声道参考音频
             ├── check_coords_and_commons.py          # OSM 坐标 Haversine/象限核验 + Commons API 批量验活
             ├── check_subtitles_and_copy.py          # SRT 单行/时长/零编导词校验 + 标题字数与双端禁词门禁
             └── qc_video_master.py                   # 成片 CFR/帧数/音频 MD5/ebur128/零黑帧机检与甜区绿框抽帧

@@ -5,10 +5,16 @@ from __future__ import annotations
 
 import argparse
 import re
+import secrets
 import sys
 from pathlib import Path
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+VIDEO_PALETTES = (
+    ("城砖青灰", "#254F60", "#F2F7F8", "#142D38"),
+    ("墨灰", "#333330", "#F5F3EB", "#1B1B19"),
+    ("深茶褐", "#654020", "#FFF1DC", "#352213"),
+)
 
 BASE_DIRS = (
     "research/pd-previews",
@@ -53,17 +59,25 @@ def main() -> int:
 
     plan_path = proj / "research" / "资料阶段计划.md"
     created_plan = False
-    if not plan_path.exists():
-        plan_path.write_text(
-            f"# 《{args.slug}》资料阶段计划\n\n"
-            f"- **项目目录**：`projects/{args.slug}/`\n"
-            f"- **成片档位**：{tier_label}\n"
-            f"- **执行分工**：T1（史实考证、标准门牌、OSM 建筑实体 WGS84 坐标）‖ "
-            f"T2（本地公版库检索、RGB 裁切预览与外部缺镜 API 快筛）→ "
-            f"T3（经用户人工确认跨 Provider 模型后派发独立盲审）\n"
-            f"- **一审过关门禁**：原稿 `SHA-256` 未变，且史实门牌坐标、图源版权与目视核验、跨文档图文一致性三项全 `PASS`。\n",
-            encoding="utf-8",
-        )
+    try:
+        plan_file = plan_path.open("x", encoding="utf-8")
+    except FileExistsError:
+        pass
+    else:
+        with plan_file:
+            color_name, color_hex, subtitle_fill, subtitle_outline = secrets.choice(VIDEO_PALETTES)
+            plan_file.write(
+                f"# 《{args.slug}》资料阶段计划\n\n"
+                f"- **项目目录**：`projects/{args.slug}/`\n"
+                f"- **成片档位**：{tier_label}\n"
+                f"- **成片背景色**：{color_name} `{color_hex}`\n"
+                f"- **主字幕字色**：`{subtitle_fill}`\n"
+                f"- **主字幕描边色**：`{subtitle_outline}`\n"
+                f"- **执行分工**：T1（史实考证、标准门牌、OSM 建筑实体 WGS84 坐标）‖ "
+                f"T2（本地公版库检索、RGB 裁切预览与外部缺镜 API 快筛）→ "
+                f"T3（经用户人工确认跨 Provider 模型后派发独立盲审）\n"
+                f"- **一审过关门禁**：原稿 `SHA-256` 未变，且史实门牌坐标、图源版权与目视核验、跨文档图文一致性三项全 `PASS`。\n"
+            )
         created_plan = True
 
     print(f"[PASS] 项目目录已就绪：{proj}")

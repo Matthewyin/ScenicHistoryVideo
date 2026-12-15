@@ -5,9 +5,15 @@
 ## 核心特点
 
 - **史实与配音锁轴先行**：写稿前完成两层史实检索、OSM 建筑本体 WGS84 坐标球面/象限核验、本地公版库排雷及 Wikimedia Commons 免验证 API 图源验活；支持“执笔 ≠ 一审 ≠ 二审”跨底层模型厂商（Provider 家族）盲审与 `SHA-256` 防篡改闭环。
-- **渐进式按需加载架构**：主入口 `SKILL.md` 仅承担全局甜区契约与状态机路由；9 份阶段/可选分册（含零成本 Blender `Cycles + Freestyle` 工笔 3D 历史演变沙盘、双地图三层 LOD 语义缩放、Citywalk 双猫 5 层 Z 序、远端算力分离）按触发条件懒加载。
+- **渐进式按需加载架构**：主入口 `SKILL.md` 仅承担全局甜区契约与状态机路由；10 份阶段/可选分册（含零成本 Blender `Cycles + Freestyle` 工笔 3D 历史演变沙盘、双地图三层 LOD 语义缩放、Citywalk 双猫 5 层 Z 序、远端算力分离）按触发条件懒加载。
 - **按口播章节分段拍板与无损总装**：按自然章节切分左闭右开 `[f_start, f_end)` 帧区间，逐段过机检与人工确认后再进入下一段；终局 `-c:v copy` 秒级无损流拷贝拼接 + 整轨两遍线性 `loudnorm`（`-14.0 LUFS`，`LRA 3.5–7.0 LU`），局部返修无需重渲全片。
 - **内置制作与校验脚本**：覆盖目录初始化、坐标/图源 API 验活、单行短字幕与三层标题精确字数/禁词拦截、成片 `ffprobe / ebur128 / blackdetect` 机检与全宽甜区参考线抽帧。
+
+## 微信公众号老照片贴图
+
+成片终审后按首次出场顺序整理老照片，再补充核验过的相关馆藏。正文按“序号｜照片内容｜拍摄时间”排列。来源和作者留在素材台账，必要署名保留在图片上。
+
+按[贴图操作说明](skills/scenic-history-video/references/wechat-photos.md)准备清单。默认只生成本地图片和发布稿。确认授权后，在本机配置 `WECHAT_APP_ID` 与 `WECHAT_APP_SECRET`，加 `--draft` 写入草稿箱并回读核验。不会公开发布。不要提交凭据、素材或回执。
 
 ## 安装
 
@@ -39,6 +45,8 @@ ScenicHistoryVideo/
         │   ├── step2-script-and-tts.md              # A/B/C 口播骨架、4 类纯旁白首屏 0–3s 绑定与分段 TTS 锁轴
         │   ├── step3-assets-and-maps.md             # 双路并行微 DAG、照片净边/人脸车牌打码与双地图三层 LOD
         │   ├── step4-5-render-and-master.md         # 五大排版铁律、分段逐段拍板、-c:v copy 无损总装与混音水印
+        │   ├── video-production/                    # 随包提供的制作规范与初始化工具
+        │   ├── wechat-photos.md                    # 公众号贴图流程
         │   ├── step6-cover-and-publish.md           # 三层标题、A–H 八套 3:4 封面母版池智能推荐与发布文案包
         │   ├── opt-3d-sandbox.md                    # [按需] 零成本 Blender 工笔 3D 演变沙盘五大 NPR 防坑工艺
         │   ├── opt-citywalk-cats.md                 # [按需] Citywalk 贴路禁飞线、双猫跑抵嵌图与 5 层 Z 序
@@ -48,6 +56,7 @@ ScenicHistoryVideo/
             ├── pick_voice.py                        # 从用户确认的类别中随机选择单声道参考音频
             ├── check_coords_and_commons.py          # OSM 坐标 Haversine/象限核验 + Commons API 批量验活
             ├── check_subtitles_and_copy.py          # SRT 单行/时长/零编导词校验 + 标题字数与双端禁词门禁
+            ├── wechat_photos.py                    # 整理照片并保存草稿（macOS / Linux）
             └── qc_video_master.py                   # 成片 CFR/帧数/音频 MD5/ebur128/零黑帧机检与甜区绿框抽帧
 ```
 

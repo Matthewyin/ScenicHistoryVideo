@@ -55,7 +55,7 @@
 1. **剔除编导标记**：彻底剥离 `【首屏 0–3s 画面：...】`、`（加视频）`、`[停顿]`、`【画面】` 等非口播提示，严禁读出声。
 2. **TTS 合成段切分（`30–65` 字）**：按自然语义短句切 `seg_01, seg_02...`，常规句间停顿 `0.25–0.35s`，自然段间留白 `0.55–0.75s`。
 3. **情绪变速与高潮留白**：每段标 `tone`（`hook | explain | climax | ending`）；常规段默认 `1.1x` 倍速，**`climax` 历史手书/高潮情绪段必须降回 `0.95x–1.0x` 并在关键句前强插 `0.5–0.8s` 气口停顿**（禁全片恒速平推）。
-4. **显示字幕二次拆短**：严禁 `30–65` 字整段上屏；导出 `.srt` 与渲染上屏前二次切分为**单行 `≤ 14–16` 字（硬上限 `18` 字）**、**单屏停留 `≥ 0.9s`**，优先按 ASR 字级时间戳切分，并用脚本硬校验：
+4. **显示字幕二次拆短**：严禁 `30–65` 字整段上屏；导出 `.srt` 与渲染上屏前二次切分为**单行 `≤ 16` 字（含标点，超出重拆）**、**单屏停留 `≥ 0.9s`**，优先按 ASR 字级时间戳切分，并用脚本硬校验：
    ```bash
    python3 <skill-dir>/scripts/check_subtitles_and_copy.py subtitles --srt projects/<slug>/tts/<name>.srt
    ```
@@ -65,3 +65,9 @@
 - **读取工作区配置（零硬编码 IP）**：优先读取工作区 `.env`、`AGENTS.md` 与 `tts-voice-library/README.md` 的 `TTS_BASE_URL`、`ASR_BASE_URL` 及离线模型快照路径，读取立项时抽中的参考 WAV 与同名 TXT；调用远端 `mlx_audio.server` 时请求须加 `--noproxy '*'`，TTS 传 `response_format="wav"` 与 `lang_code="Chinese"`（勿传 `"zh"`）；`Base` 零样本克隆须先将参考 WAV 上传至远端主机路径再填 `ref_audio` 与逐字准确的 `ref_text`；中文短字幕对齐调用 `ForcedAligner`（`response_format="ndjson"` 解析 `items`）。
 - **标准产物**：保留每句无损 `tts/segments/seg_XX.wav`、归一化完整母带（`.wav` + `.mp3`）及 `tts/manifest.json`（每条含 `id`、`paragraph`、`tone`、`text`、二次拆短 `subtitles` 数组、`start` / `end` / `duration` 精确到 `0.001s`、`speed`）。
 - **门禁**：ASR 转写比对 + 抽听排查吞字/尾噪/爆音/多音字误读 + 专项复听 `climax` 呼吸张力 → 交付母带经用户试听确认倍速与节奏后，正式冻结 `tts/manifest.json`。
+
+## 三、把关键词落到可核验的动作上
+
+二审前用稿件版本、段落和短引文关联[事实 ID](step1-research.md)，逐项核对年份、专名、形制与方位。编号只写在审核记录和 `分镜规划.md`，不朗读，不写入上屏字幕，也不改变冻结稿的散列。
+
+试听锁轴后，按 `seg_XX` 和词在该句的出现次序记录对齐区间。需要踩词的拆改、显影和路线到站，优先用已有对齐结果，只有句级时间时回听波形定位，禁止按字数均分。预留开场钩子、字幕与高潮气口。按[成片时间轴](step4-5-render-and-master.md)换算为全局帧。

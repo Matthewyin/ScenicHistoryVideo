@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "profile": null,
+  "version": "v1",
+  "canvas": null,
+  "seed": null,
+  "tools": {},
+  "audio": {
+    "mode": null,
+    "voice": null,
+    "bgm": null
+  },
+  "inputs": {},
+  "chunks": [],
+  "deliverables": [],
+  "total_frames": null
+}

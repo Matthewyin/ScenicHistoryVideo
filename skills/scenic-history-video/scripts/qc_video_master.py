@@ -4,7 +4,7 @@
 自动校验：
 1. 1080x1920 分辨率、h264 yuv420p、30/1 严格 CFR、精确总帧数（及分段纯视频块 -an 与帧数之和）；
 2. 成片 AAC 48000Hz 双声道、母版与水印版音频流 MD5 比特一致；
-3. blackdetect 零黑帧（d=0.05, pix_th=0.10）；
+3. 逐帧 PTS、限幅 BT.709、单帧黑场与无损拼接边界；
 4. EBU R128 整轨响度（-14.0 ± 0.5 LUFS）、真峰值（<= -1.0 dBTP）与动态范围 LRA（3.5–7.0 LU）；
 5. 可选 --no-bgm 模式下口播停顿气口底噪 <= -60.0 dBFS；
 6. 可选导出叠加全宽甜区（x:36..1044, y:280..1410）与水印区（x:645..1040, y:208..260）的审核抽帧图。
@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 W, H, FPS = 1080, 1920, 30
@@ -49,7 +50,60 @@ def probe_json(path: Path) -> dict:
     return json.loads(out)
 
 
-def check_video_stream(label: str, path: Path, expect_audio: bool, errors: list[str]) -> dict:
+def check_timing(label: str, path: Path, v: dict, errors: list[str]) -> dict:
+    # 容器平均帧率不能证明每帧等距。用解码后的显示顺序和轨道时基核对。
+    data = run_cmd([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_frames",
+                    "-show_entries", "frame=pts,key_frame", "-of", "json", str(path)])
+    frames = json.loads(data.stdout).get("frames", [])
+    count = len(frames)
+    timing = {"nb_frames": count, "time_base": v.get("time_base")}
+    if data.stderr.strip():
+        errors.append(f"{label}: 解码异常 {data.stderr[:240]}")
+    if not count:
+        errors.append(f"{label}: 未解码到视频帧")
+        return timing
+    if v.get("nb_frames") not in (None, "N/A", str(count), count):
+        errors.append(f"{label}: 声明帧数 {v.get('nb_frames')} 与解码帧数 {count} 不一致")
+    if frames[0].get("key_frame") != 1:
+        errors.append(f"{label}: 首帧不是关键帧")
+    try:
+        step = Fraction(1, FPS) / Fraction(v["time_base"])
+    except (KeyError, ValueError, ZeroDivisionError, TypeError):
+        errors.append(f"{label}: 缺失或无效的 time_base")
+        return timing
+    if step <= 0 or step.denominator != 1:
+        errors.append(f"{label}: 时基不能精确表示 1/{FPS} 秒")
+        return timing
+    ticks = step.numerator
+    timing["step_ticks"] = ticks
+    bad = [i for i, frame in enumerate(frames) if frame.get("pts") != i * ticks]
+    timing["pts_mismatches"] = len(bad)
+    if bad:
+        i = bad[0]
+        errors.append(f"{label}: PTS 异常 {len(bad)} 帧，首处 F{i} 期望 {i*ticks}，实际 {frames[i].get('pts')}")
+    if v.get("duration_ts") not in (None, "N/A", count * ticks, str(count * ticks)):
+        errors.append(f"{label}: 含末帧的轨道时长不符，期望 {count*ticks} ticks，实际 {v['duration_ts']}")
+    return timing
+
+
+def inspect_frames(label: str, path: Path, indices: list[int], errors: list[str]) -> dict:
+    # 8 位限幅亮度低于 16 + 0.10 × 219 的像素达到 98% 即报黑帧，包含末帧。
+    select = "+".join(f"eq(n,{i})" for i in indices)
+    result = run_cmd([FFMPEG, "-nostdin", "-nostats", "-xerror", "-i", str(path), "-map", "0:v:0",
+                      "-vf", f"blackframe=amount=98:threshold=38,select='{select}'",
+                      "-fps_mode", "passthrough", "-threads:v", "1", "-f", "framehash", "-hash", "sha256", "-"])
+    dark = [int(m) for m in re.findall(r"blackframe[^\n]*?\bframe:\s*(\d+)", result.stderr)]
+    if dark:
+        errors.append(f"{label}: 检出 {len(dark)} 个黑帧，帧号从 0 起 {dark[:10]}")
+    hashes = [line.split(",")[-1].strip() for line in result.stdout.splitlines() if line and not line.startswith("#")]
+    if len(hashes) != len(indices):
+        errors.append(f"{label}: 边界取帧不足，期望 {len(indices)}，实际 {len(hashes)}")
+    return {"black_frames": dark, "black_intervals": sum(i == 0 or f != dark[i-1]+1 for i,f in enumerate(dark)),
+            "boundary_sha256": dict(zip(indices, hashes))}
+
+
+def check_video_stream(label: str, path: Path, expect_audio: bool, errors: list[str],
+                       seams: tuple[int, ...] = ()) -> dict:
     info = probe_json(path)
     vs = [s for s in info.get("streams", []) if s.get("codec_type") == "video"]
     aus = [s for s in info.get("streams", []) if s.get("codec_type") == "audio"]
@@ -60,7 +114,11 @@ def check_video_stream(label: str, path: Path, expect_audio: bool, errors: list[
     w, h = int(v.get("width", 0)), int(v.get("height", 0))
     r_fps, avg_fps = v.get("r_frame_rate"), v.get("avg_frame_rate")
     pix_fmt, vcodec = v.get("pix_fmt"), v.get("codec_name")
-    nb_frames = int(v.get("nb_frames", 0))
+    timing = check_timing(label, path, v, errors)
+    nb_frames = timing["nb_frames"]
+    color = {k: v.get(k) for k in ("color_range", "color_space", "color_primaries", "color_transfer")}
+    if color != dict(color_range="tv", color_space="bt709", color_primaries="bt709", color_transfer="bt709"):
+        errors.append(f"{label}: 须为限幅 BT.709（范围/矩阵/原色/传递），实测 {color}")
 
     if (w, h) != (W, H):
         errors.append(f"{label}: 分辨率 {w}x{h} != {W}x{H}")
@@ -84,12 +142,10 @@ def check_video_stream(label: str, path: Path, expect_audio: bool, errors: list[
             ).stdout.strip()
     else:
         if len(aus) != 0:
-            errors.append(f"{label}: 纯视频分段缓存块必须静音 (-an)，实测含 {len(aus)} 条音轨")
+            errors.append(f"{label}: 此模式必须无音轨 (-an)，实测含 {len(aus)} 条音轨")
 
-    bd = run_cmd([FFMPEG, "-i", str(path), "-vf", "blackdetect=d=0.05:pix_th=0.10", "-an", "-f", "null", "-"]).stderr
-    black_hits = [ln.strip() for ln in bd.splitlines() if "blackdetect" in ln and "black_start" in ln]
-    if black_hits:
-        errors.append(f"{label}: 检出 {len(black_hits)} 处黑帧区间: {black_hits[:3]}")
+    indices = sorted({n for n in (0, nb_frames-1, *seams) if 0 <= n < nb_frames})
+    evidence = inspect_frames(label, path, indices, errors) if indices else {}
 
     return {
         "file": str(path),
@@ -97,20 +153,20 @@ def check_video_stream(label: str, path: Path, expect_audio: bool, errors: list[
         "height": h,
         "r_frame_rate": r_fps,
         "avg_frame_rate": avg_fps,
-        "nb_frames": nb_frames,
+        **timing,
         "duration": float(v.get("duration", nb_frames / FPS)),
-        "color_space": v.get("color_space"),
+        **color,
         "audio_md5": audio_md5,
-        "black_intervals": len(black_hits),
+        **evidence,
     }
 
 
-def export_sweetspot_frames(video_path: Path, total_frames: int, out_dir: Path, sample_count: int) -> list[str]:
+def export_sweetspot_frames(video_path: Path, total_frames: int, out_dir: Path, sample_count: int, seams: tuple[int, ...]) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     count = max(2, sample_count)
-    hi = max(0, total_frames - 3)
-    lo = min(hi, 1)
-    indices = sorted({min(hi, max(lo, int(round(lo + i * (hi - lo) / (count - 1))))) for i in range(count)})
+    last = total_frames - 1
+    indices = sorted({round(i * last / (count - 1)) for i in range(count)}
+                     | {last // 2} | {f for f in seams if 0 <= f <= last})
     vf = (
         "drawbox=x=0:y=0:w=1080:h=200:color=red@0.22:t=fill,"
         "drawbox=x=0:y=1500:w=1080:h=420:color=red@0.22:t=fill,"
@@ -126,7 +182,7 @@ def export_sweetspot_frames(video_path: Path, total_frames: int, out_dir: Path, 
         run_cmd(
             [
                 FFMPEG, "-y", "-v", "error",
-                "-ss", f"{ts:.6f}", "-i", str(video_path),
+                "-ss", f"{max(0, ts - 0.5/FPS):.6f}", "-i", str(video_path),
                 "-vf", vf, "-frames:v", "1", "-q:v", "2",
                 str(dst),
             ]
@@ -143,21 +199,32 @@ def main() -> int:
     parser.add_argument("--watermark-video", help="Step 5 带水印成片路径（同步校验音频 MD5 一致性与帧数）")
     parser.add_argument("--chunks-dir", help="包含 chunk_*_video.mp4 的分段缓存目录（核对帧数总和与无音轨）")
     parser.add_argument("--expected-frames", type=int, help="期望精确总帧数 N")
-    parser.add_argument("--chunk-only", action="store_true", help="按 Step 4 纯视频缓存块模式校验（强制 -an，跳过响度检测）")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--chunk-only", action="store_true", help="按 Step 4 纯视频缓存块模式校验（强制 -an，跳过响度检测）")
     parser.add_argument("--no-bgm", action="store_true", help="启用纯干声模式停顿气口底噪校验（<= -60 dBFS）")
-    parser.add_argument("--manifest", help="tts/manifest.json 路径（用于 --no-bgm 定位停顿间隙）")
+    parser.add_argument("--manifest", help="成片音轨时间表路径（无插片可用 tts/manifest.json，供 --no-bgm 定位停顿）")
     parser.add_argument("--sweetspot-dir", help="输出叠加全宽甜区参考线的抽帧目录")
     parser.add_argument("--sample-frames", type=int, default=8, help="甜区抽帧数量（默认 8）")
     parser.add_argument("--json-out", help="输出机检指标 JSON 文件路径")
     args = parser.parse_args()
 
+    if args.chunk_only and (args.watermark_video or args.chunks_dir):
+        parser.error("单段机检不接受母版对比参数")
+    if args.no_bgm and (args.chunk_only or not args.manifest):
+        parser.error("--no-bgm 用于有声干声成片，需同时提供 --manifest")
     errors: list[str] = []
-    report: dict = {}
+    report: dict = {"mode": "chunk" if args.chunk_only else "master"}
 
+    bounds = {}
     chunk_sum = None
     if args.chunks_dir:
         cdir = Path(args.chunks_dir)
-        chunk_files = sorted(cdir.glob("chunk_*_video.mp4"))
+        chunk_files = list(cdir.glob("chunk_*_video.mp4"))
+        if any(not re.fullmatch(r"chunk_\d+_video\.mp4", cf.name) for cf in chunk_files):
+            parser.error("分段名必须为 chunk_数字_video.mp4")
+        chunk_files.sort(key=lambda cf: int(cf.name.split("_")[1]))
+        if any(int(cf.name.split("_")[1]) != k for k, cf in enumerate(chunk_files, 1)):
+            errors.append("分段序号必须从 01 连续递增，不得重复或缺段")
         if not chunk_files:
             errors.append(f"在 {cdir} 下未找到任何 chunk_*_video.mp4")
         else:
@@ -165,13 +232,21 @@ def main() -> int:
             report["chunks"] = []
             for cf in chunk_files:
                 cm = check_video_stream(cf.name, cf, expect_audio=False, errors=errors)
+                for frame, digest in cm.get("boundary_sha256", {}).items():
+                    bounds[chunk_sum + frame] = digest
                 chunk_sum += cm.get("nb_frames", 0)
                 report["chunks"].append(cm)
             print(f"  分段缓存核验：{len(chunk_files)} 段，累计总帧数 = {chunk_sum}")
 
     v_path = Path(args.video)
     expect_audio = not args.chunk_only
-    main_meta = check_video_stream("main_video", v_path, expect_audio=expect_audio, errors=errors)
+    seams = tuple(sorted(bounds))
+    main_meta = check_video_stream("main_video", v_path, expect_audio, errors, seams)
+    if bounds:
+        wrong = [i for i in seams if main_meta.get("boundary_sha256", {}).get(i) != bounds[i]]
+        report["chunk_boundary_check"] = {"frames": seams, "mismatches": wrong}
+        if wrong:
+            errors.append(f"母版与对应分段的首尾像素不一致，检查接缝和拼接顺序：{wrong}")
     report["main_video"] = main_meta
     nb_main = main_meta.get("nb_frames", 0)
 
@@ -181,7 +256,7 @@ def main() -> int:
         errors.append(f"成片总帧数 {nb_main} != 分段帧数之和 {chunk_sum}")
 
     if args.watermark_video:
-        wm_meta = check_video_stream("watermark_video", Path(args.watermark_video), expect_audio=True, errors=errors)
+        wm_meta = check_video_stream("watermark_video", Path(args.watermark_video), expect_audio, errors, seams)
         report["watermark_video"] = wm_meta
         if wm_meta.get("nb_frames") != nb_main:
             errors.append(f"水印版帧数 {wm_meta.get('nb_frames')} != 母版帧数 {nb_main}")
@@ -209,28 +284,45 @@ def main() -> int:
 
         if args.no_bgm and args.manifest:
             mf = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-            segs = mf.get("segments", mf if isinstance(mf, list) else [])
+            segs = mf.get("segments") if isinstance(mf, dict) else mf
+            if not isinstance(segs, list) or not segs or not all(
+                isinstance(s, dict) and type(s.get("start")) in (int, float)
+                and type(s.get("end")) in (int, float)
+                and 0 <= s["start"] < s["end"] <= (nb_main + 1) / FPS
+                for s in segs
+            ) or any(a["end"] > b["start"] for a, b in zip(segs, segs[1:])):
+                errors.append("干声时间表为空、时段无效、重叠或超出成片范围")
+                segs = []
             gaps = [
                 (segs[i]["end"] + 0.06, segs[i + 1]["start"] - 0.06)
                 for i in range(len(segs) - 1)
                 if segs[i + 1]["start"] - segs[i]["end"] >= 0.40
             ]
-            worst_db = -91.0
+            levels = []
             for t0, t1 in gaps[:8]:
                 vd = run_cmd([FFMPEG, "-ss", f"{t0:.3f}", "-to", f"{t1:.3f}", "-i", str(v_path), "-vn", "-af", "volumedetect", "-f", "null", "-"]).stderr
                 m_mv = re.search(r"mean_volume:\s+([-\d.]+)\s+dB", vd)
                 if m_mv:
-                    worst_db = max(worst_db, float(m_mv.group(1)))
+                    levels.append(float(m_mv.group(1)))
+                else:
+                    errors.append(f"未能测量气口底噪 {t0:.3f}–{t1:.3f}s")
+            worst_db = max(levels, default=None)
+            report["no_bgm_pause_samples"] = len(levels)
             report["no_bgm_pause_worst_mean_db"] = worst_db
-            print(f"  [--no-bgm 气口底噪] 抽检 {min(8, len(gaps))} 处停顿，最差均值 = {worst_db:.1f} dBFS")
-            if gaps and worst_db > -60.0:
+            if levels:
+                print(f"  [--no-bgm 气口底噪] 抽检 {len(levels)} 处停顿，最差均值 = {worst_db:.1f} dBFS")
+            elif segs and not gaps:
+                print("  [--no-bgm 气口底噪] 无至少 0.4 秒的停顿，未测量")
+            if worst_db is not None and worst_db > -60.0:
                 errors.append(f"--no-bgm 停顿气口底噪 {worst_db:.1f} dBFS > -60.0 dBFS（疑似残留配乐或杂音）")
 
     if args.sweetspot_dir and nb_main > 0:
         target_for_sheet = Path(args.watermark_video) if args.watermark_video else v_path
-        report["sweetspot_frames"] = export_sweetspot_frames(target_for_sheet, nb_main, Path(args.sweetspot_dir), args.sample_frames)
+        report["sweetspot_frames"] = export_sweetspot_frames(target_for_sheet, nb_main, Path(args.sweetspot_dir), args.sample_frames, seams)
         print(f"  已导出 {len(report['sweetspot_frames'])} 张全宽甜区参考线样帧至 {args.sweetspot_dir}")
 
+    report["passed"] = not errors
+    report["errors"] = errors
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 

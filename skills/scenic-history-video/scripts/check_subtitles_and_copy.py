@@ -40,6 +40,12 @@ def parse_srt_ts(groups: tuple[str, ...], offset: int) -> float:
 
 
 def cmd_subtitles(args: argparse.Namespace) -> int:
+    if not 1 <= args.hard_max_chars <= 16:
+        print("[FAIL] 主字幕硬上限只能收紧，不能超过 16 字", file=sys.stderr)
+        return 1
+    if not 0.9 <= args.min_dur < float("inf"):
+        print("[FAIL] 主字幕最短停留不得低于 0.9 秒", file=sys.stderr)
+        return 1
     raw = Path(args.srt).read_text(encoding="utf-8-sig").strip()
     if not raw:
         print("[FAIL] SRT 文件为空", file=sys.stderr)
@@ -53,6 +59,7 @@ def cmd_subtitles(args: argparse.Namespace) -> int:
     for idx, blk in enumerate(blocks, 1):
         lines = [ln.strip() for ln in blk.strip().splitlines() if ln.strip()]
         if len(lines) < 2:
+            errors.append(f"第 {idx} 条字幕块不完整")
             continue
         ts_idx = 1 if SRT_TIME_RE.match(lines[1]) else (0 if SRT_TIME_RE.match(lines[0]) else -1)
         if ts_idx == -1:
@@ -75,9 +82,9 @@ def cmd_subtitles(args: argparse.Namespace) -> int:
             errors.append(f"第 {idx} 条字幕 {char_len} 字超过硬上限 {args.hard_max_chars} 字: {txt!r}")
         elif char_len > args.max_chars:
             warnings.append(f"第 {idx} 条字幕 {char_len} 字超出推荐上限 {args.max_chars} 字（未超硬上限 {args.hard_max_chars}）: {txt!r}")
-        if dur + 1e-3 < args.min_dur:
+        if round(dur, 3) < args.min_dur:
             errors.append(f"第 {idx} 条字幕停留 {dur:.3f}s < 最短要求 {args.min_dur:.2f}s: {txt!r}")
-        if t0 + 1e-3 < prev_end:
+        if t0 < prev_end:
             errors.append(f"第 {idx} 条字幕起始时间 {t0:.3f}s 与上一条结束 {prev_end:.3f}s 重叠")
         prev_end = max(prev_end, t1)
 
@@ -182,8 +189,8 @@ def main() -> int:
     p_s = sub.add_parser("subtitles", help="校验 .srt 单行字数、最短停留时长与零编导备注泄露")
     p_s.add_argument("--srt", required=True, help=".srt 字幕文件路径")
     p_s.add_argument("--max-chars", type=int, default=16, help="推荐单屏字数上限（默认 16）")
-    p_s.add_argument("--hard-max-chars", type=int, default=18, help="绝对单屏字数硬上限（默认 18）")
-    p_s.add_argument("--min-dur", type=float, default=0.9, help="单屏最短停留秒数（默认 0.9s）")
+    p_s.add_argument("--hard-max-chars", type=int, default=16, help="单行硬上限（默认 16，含标点，仅可收紧）")
+    p_s.add_argument("--min-dur", type=float, default=0.9, help="单屏最短停留秒数（默认 0.9s，仅可收紧）")
     p_s.set_defaults(func=cmd_subtitles)
 
     p_c = sub.add_parser("copy", help="校验口播稿首屏绑定、三层标题精确字数与双端禁词红线")

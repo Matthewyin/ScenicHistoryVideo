@@ -26,8 +26,8 @@
 ## 二、环境预检、增量同步与常驻服务保护
 
 1. **开工预检与阻塞即停**：读取 `REMOTE_COMPUTE_SSH`、`REMOTE_COMPUTE_WORK_ROOT`、`REMOTE_BLENDER_BIN`、`REMOTE_PYTHON_BIN`、`REMOTE_FFMPEG_BIN`、`REMOTE_FFPROBE_BIN`（HyperFrames 路径可用 `HYPERFRAMES_FFMPEG_PATH / FFPROBE_PATH / BROWSER_PATH`）；核验免密登录（不绕过主机密钥检查）、磁盘空间、GPU 渲染、中文字体（`NotoSansSC-Bold`、`LxgwWenKai`）与双猫精灵资源，在 `$REMOTE_COMPUTE_WORK_ROOT/projects/<project-slug>/` 建独立项目目录。**本机未装 Blender 且远端任一环节阻塞时，直接停在当前步骤报告卡点，严禁擅自本机安装 Blender 或降级为 2D 纸片动画**。
-2. **文件前缀白名单增量同步（严禁 `rsync --delete`）**：仅推送渲染必需的 `20–50 MB` 级白名单输入（打码后入镜照片、古地图底图、OSM JSON 缓存、配音母带/BGM 与渲染脚本）；**并行期跨机同步必须指定精确文件路径或互不相交的前缀白名单执行 `rsync -av`，严禁对共享 `assets/` 或 `render/` 附加 `--delete`**，防远端实测地图与本机脱敏图互删。
+2. **文件前缀白名单增量同步（严禁 `rsync --delete`）**：按[跨机复现规范](./video-production/reproducibility.md)先核对输入摘要，仅推送渲染必需的白名单输入（本片 `design-tokens.json`、分段时间表、打码后入镜照片、古地图底图、OSM JSON 缓存、配音母带/BGM 与渲染脚本）；**并行期跨机同步必须指定精确文件路径或互不相交的前缀白名单执行 `rsync -av`，严禁对共享 `assets/` 或 `render/` 附加 `--delete`**，防远端实测地图与本机脱敏图互删。
 3. **并发配额与常驻语音保护**：
    - **Stage 3.1 窗口**：锁死 **`1 CPU`（`Matplotlib`）+ `1 GPU`（单进程 `Blender --mode qc`）** 轻量配额，确保 `local.llm.tts`（`:8000`）与 `local.llm.asr`（`:8001`）的 `mlx_audio.server` 零抢占、零抖动；
    - **Stage 3.2 拍板后**：才放开双进程（上限 `≤ 2`）Blender 并发批渲；
-   - **远端附加验收与收尾**：冻结输入先跑覆盖切镜/插片边界短样及 `Chunk 01` 实测中文字形与 CFR，逐段拍板后再总装；收尾清理远端临时拆分目录与 `preview` 文件（保留终版对应的 `chunks/chunk_0k_video.mp4` 与 `gongbi_assets/` 供秒级局部返修），并实测 `:8000` / `:8001` 端口健康在线。
+   - **远端附加验收与收尾**：冻结输入先跑覆盖切镜/插片边界短样及 `Chunk 01` 实测中文字形与 CFR，逐段拍板后再总装；收尾仅在授权范围内清理本片临时拆分目录与 `preview` 文件（保留终版对应的 `chunks/chunk_0k_video.mp4` 与 `gongbi_assets/` 供秒级局部返修），并实测 `:8000` / `:8001` 端口健康在线。

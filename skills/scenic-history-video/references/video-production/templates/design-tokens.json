@@ -1,0 +1,144 @@
+{
+  "scenic": {
+    "canvas": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "safe": {
+      "topClear": [0, 200],
+      "header": [205, 265],
+      "leftTag": [42, 560],
+      "watermark": [645, 208, 1040, 260],
+      "subject": [36, 280, 1044, 1410],
+      "subtitle": [1420, 1490],
+      "bottomClear": [1500, 1920]
+    },
+    "subtitle": {
+      "font": "NotoSansSC-Bold",
+      "size": 41,
+      "minSize": 36,
+      "maxWidth": 996,
+      "center": [540, 1455],
+      "outlinePx": 2,
+      "maxChars": 16,
+      "minSeconds": 0.9
+    },
+    "colors": {
+      "background": null,
+      "subtitle": null,
+      "outline": null
+    },
+    "motion": {
+      "easing": {},
+      "durationsFrames": {}
+    },
+    "map": {
+      "labelMinPx": 26,
+      "zoomEasing": "smoothstep"
+    }
+  },
+  "artifact": {
+    "canvas": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "safe": {
+      "topClear": [0, 200],
+      "header": [205, 265],
+      "leftTag": [48, 560],
+      "watermark": [645, 208, 1040, 260],
+      "subject": [36, 280, 1044, 1410],
+      "subtitle": [1420, 1490],
+      "bottomClear": [1500, 1920]
+    },
+    "subtitle": {
+      "font": "NotoSansSC-Bold",
+      "size": 41,
+      "minSize": 36,
+      "maxWidth": 996,
+      "center": [540, 1455],
+      "outlinePx": 2,
+      "maxChars": 16,
+      "minSeconds": 0.9
+    },
+    "colors": {
+      "background": null,
+      "subtitle": null,
+      "outline": null,
+      "annotation": null
+    },
+    "motion": {
+      "easing": {},
+      "durationsFrames": {
+        "handoffRange": [24, 30]
+      }
+    },
+    "labels": {
+      "header": 34,
+      "component": 32,
+      "ruler": 30
+    }
+  },
+  "cooking-9x16": {
+    "canvas": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 24
+    },
+    "safe": {
+      "topClear": [0, 200],
+      "header": [205, 265],
+      "leftTag": [42, 560],
+      "watermark": [645, 208, 1040, 260],
+      "subject": [36, 280, 1044, 1410],
+      "subtitle": [1420, 1490],
+      "bottomClear": [1500, 1920],
+      "subtitleEndExclusive": true
+    },
+    "subtitle": {
+      "font": null,
+      "size": 34,
+      "minSize": 31,
+      "xBounds": [48, 1032],
+      "dualBaseline": "alphabetic",
+      "hanPerSecondMax": 12
+    },
+    "contrastMin": 4.5,
+    "cookware": {
+      "mediumShotWidth": [594, 648],
+      "closeRatio": [
+        1,
+        1.25
+      ]
+    },
+    "colors": {},
+    "motion": {
+      "easing": {},
+      "durationsFrames": {}
+    }
+  },
+  "cooking-16x9": {
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 24
+    },
+    "safe": {
+      "subject": null,
+      "subtitle": null
+    },
+    "subtitle": {
+      "font": null,
+      "size": null,
+      "hanPerSecondMax": 12
+    },
+    "contrastMin": null,
+    "colors": {},
+    "motion": {
+      "easing": {},
+      "durationsFrames": {}
+    }
+  }
+}

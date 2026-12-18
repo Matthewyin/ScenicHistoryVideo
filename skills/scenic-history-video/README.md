@@ -4,6 +4,8 @@
 
 ## 选择当前阶段
 
+新片一审后先按[Step 1.5 创作策划](references/step1-5-creative.md)选择叙事方向，再写口播。策划是主会话与用户的创作决定，记录在项目决策表，不是引擎 `plan` 命令或新的签名类型。选图和建模前及样张阶段按[对象核验](references/step3-assets-and-maps.md#对象核验)对照原件。
+
 | 阶段 | 命令 | 输入与输出 |
 | --- | --- | --- |
 | 素材与授权 | [assets search / prepare / video](references/step3-assets-and-maps.md) | 检索候选、净图、隐私框、联系表、片内素材台账与标准化插片 |

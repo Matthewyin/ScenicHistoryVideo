@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 import cv2
 import numpy as np
-from PIL import Image,ImageDraw,ImageOps,ImageFilter
+from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageFilter
 from .common import approval, fixture, key, digest, config, read, save, record, need, font, local, hook
 
 W,H=1200,1600
@@ -131,15 +131,38 @@ def background(style,spec):
     return im
 
 
+def title_font(name=None):
+    fonts = Path.home() / "Library/Fonts"
+    candidates = [fonts / "优设标题黑.ttf", fonts / "YouSheBiaoTiHei.ttf"]
+    if name is not None:
+        need(isinstance(name,str) and name.strip(),"封面主标字体路径须指向优设标题黑")
+        path = Path(name).expanduser()
+        candidates = [path]
+        if path.parent == Path("."):
+            candidates.append(fonts / path.name)
+    path = next((p for p in candidates if p.is_file()), None)
+    need(path is not None, "缺少封面主标字体优设标题黑，请检查 " + " 或 ".join(map(str,candidates)))
+    try:
+        face = ImageFont.truetype(str(path.resolve()),32)
+    except OSError as exc:
+        raise ValueError(f"无法读取封面主标字体 {path}，需要优设标题黑（YouSheBiaoTiHei）") from exc
+    family = face.getname()[0]
+    need(family=="YouSheBiaoTiHei",f"封面主标需要优设标题黑（YouSheBiaoTiHei），{path} 的字体 family 为 {family}")
+    return face
+
+
 def inputs(style,spec,brand):
-    name=spec.get("font",brand.get("brush","LxgwWenKai-Regular.ttf") if style=="G" else brand.get("font","NotoSansSC-Bold.otf"))
+    name=spec.get("font") if style!="custom" else spec.get("font",brand.get("font","NotoSansSC-Bold.otf"))
     files=[spec["image"]]+list(spec.get("inputs",[]))
     if style in ("A","B","D"):
         files.append(spec[{"A":"detail","B":"second","D":"mask"}[style]])
     if style=="custom":
         files.append("custom.py")
-    return dict(style=style,params={k:v for k,v in spec.items() if k!="styles"},
-                files=[record(local(f)) for f in files],font=record_font(name),code=digest(__file__))
+    frozen = dict(style=style,params={k:v for k,v in spec.items() if k!="styles"},
+                  files=[record(local(f)) for f in files],font=record_font(name,strict=style!="custom"),code=digest(__file__))
+    if style=="E":
+        frozen["caption_font"] = record_font(spec.get("font",brand.get("font","NotoSansSC-Bold.otf")),strict=False)
+    return frozen
 
 
 def compose(style,spec,brand,folder):
@@ -154,7 +177,8 @@ def compose(style,spec,brand,folder):
     dark=style in ("C","E","F")
     base="#252523" if dark else "white"
     accent=spec.get("signal","#C83232" if dark else "#ffc65c")
-    name=spec.get("font",brand.get("brush","LxgwWenKai-Regular.ttf") if style=="G" else brand.get("font","NotoSansSC-Bold.otf"))
+    name=spec.get("font") if style!="custom" else spec.get("font",brand.get("font","NotoSansSC-Bold.otf"))
+    title_face=title_font(name) if style!="custom" else None
     raw=background(style,spec)
     raw.save(folder/"cover-3x4-raw.png")
     ys=spec.get("y",[182,394] if style!="B" else [470,692])
@@ -171,7 +195,7 @@ def compose(style,spec,brand,folder):
     for a,b,y in lines:
         line=title[a:b]
         size=min(192,1048//len(line))
-        face=font(name,size)
+        face=title_face.font_variant(size=size) if title_face else font(name,size)
         stroke=0 if dark else (7 if style=="G" else 4)
         x=(W-face.getlength(line))/2
         if style=="C":
@@ -198,7 +222,8 @@ def compose(style,spec,brand,folder):
         need(.10<=coverage<=.15 and all(blocked[t:b,l:r].sum()/max(1,ink[t:b,l:r].sum())<=.32 for l,t,r,b in boxes),"请调整标题与屋脊遮罩相交面积")
         im.paste(raw,(0,0),mask)
     if style=="E":
-        ImageDraw.Draw(im).text((600,1535),"历史复原示意",font=font(name,40),anchor="mm",fill="#71593a")
+        caption_face=spec.get("font",brand.get("font","NotoSansSC-Bold.otf"))
+        ImageDraw.Draw(im).text((600,1535),"历史复原示意",font=font(caption_face,40),anchor="mm",fill="#71593a")
     im.save(folder/"cover-3x4.png")
     for w in (240,300):
         im.resize((w,w*4//3),Image.Resampling.LANCZOS).save(folder/f"thumb-{w}.jpg",quality=95)
@@ -207,8 +232,8 @@ def compose(style,spec,brand,folder):
          inputs=frozen,signature=key(frozen),occlusion=coverage,image_sha256=digest(folder/"cover-3x4.png")))
 
 
-def record_font(name):
-    f=font(name,32)
+def record_font(name,*,strict):
+    f=title_font(name) if strict else font(name,32)
     return dict(name=Path(f.path).name,sha256=record(f.path)["sha256"])
 
 

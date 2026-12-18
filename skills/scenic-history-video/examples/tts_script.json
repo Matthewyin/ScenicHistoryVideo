@@ -1,0 +1,8 @@
+{
+  "voice_ref":{"voice":"Vivian"},
+  "segments":[
+    {"id":"seg_01","paragraph":1,"tone":"hook","display_text":"走过石桥，抬头看一看城楼。","subtitle_lines":["走过石桥，抬头看一看城楼。"]},
+    {"id":"seg_02","paragraph":2,"tone":"climax","display_text":"河水从桥下穿过，城墙在这里转了个弯。","subtitle_lines":["河水从桥下穿过，","城墙在这里转了个弯。"]},
+    {"id":"seg_03","paragraph":3,"tone":"ending","display_text":"沿着河岸往前走，就能看到另一座桥。","subtitle_lines":["沿着河岸往前走，","就能看到另一座桥。"]}
+  ]
+}

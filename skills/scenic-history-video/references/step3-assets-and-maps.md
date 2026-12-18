@@ -67,3 +67,28 @@ Step 3 将静态照片清洗脱敏、视频去台标重编码、全片唯一两�
 - 同一推拉中，底图、路线和标注共用相机变换。选定建筑角点、街口等固定参照，按当帧相机投影比对各层的屏幕位置。标签避让移动时锚点仍指向本体。
 - 在实际穿越的阈值前、中、后查地标漂移、重影、细路显隐、字级和遮挡。古今切换注明对应物及改迁关系，配准不足时明示年代切换。刻意切镜按分镜检查，不要求两幅不同底图逐像素重合。
 - 验证放入现有 Stage 3.2 样张和 Step 4 动态审片。老照仍保留原件，不以重建图替换史料。
+
+## 2.0 素材、视频、地图配置
+
+在本片 `scenic.json` 按需增补以下键。用 [README 的 scenic_run 函数](../README.md) 从本片目录执行。
+
+**本机执行 `scenic_run assets prepare`**。每个 `photos[]` 项给出 `category / path / credit.source / source_sha256 / license_checked / privacy_checked`，公版原件用候选的 `rel_path`，非库文件用已在本片隔离的 `source`。重新校验许可与排除清单并记录原件及净图摘要。老照按[微信规范](wechat-photos.md)补全 `photo_id` 等字段。确属无需脱敏的历史底片可在核验后用 `privacy_exempt:true` 替代隐私确认。处理顺序为 EXIF 方向、逆时针 `rotate`、可选 `trim` 去同色纸边、`crop:[左,上,右,下]`。破损或不规则纸边直接手选矩形。现代照片须先逐张核点，在净图坐标写 `boxes:[{"kind":"face","rect":[40,20,100,120]},{"kind":"plate","rect":[60,200,180,235]}]`，确无目标填空数组。只有人工核实后才写 `privacy_checked` 和 `license_checked` 为真。对照 `assets/contact.jpg` 的红框和全尺寸净图复检。脚本只覆盖已标框区域，不代替漏检检查。台账为 `assets/manifest.json`，不同裁切共用原片号。
+
+净图按整批预检来源、隐私、许可、路径和摘要，再在片内暂存净图、联系表和台账，确认候选文件可读后提交，最后切换台账。捕获到异常或键盘中断时回滚本批写入，修正后用原路径重试。已登记净图只复用相同内容，调整裁切或打码必须另取新路径。禁止将净图命名为 `assets/contact.jpg` 或覆盖未登记的文件。台账的 `contact_sha256` 核对联系表。旧版缺该摘要时可用相同原批次复现联系表补登记，内容不同时先人工核对并另存原件。遇断电、强制终止或旧版遗留的无台账净图，先核对来源并单独归档，不能跳过保护。
+
+**节点执行 `scenic_run remote run assets video`**。`videos` 数组示例为 `[{"source":"assets/input.mov","path":"assets/clean.mp4","crop":[0,60,1080,1200],"speed":1.25,"original_audio":true}]`。此处只展示转码字段。每项还须填真实来源 `credit.source`、处理过隐私的源文件 `source_sha256`，核验授权和实际画面后分别设 `license_checked`、`privacy_checked` 为真。不得传原始未脱敏片，先清除私有标签、章节和附加流。新版本另取路径，已有目标或同名 JSON 不会覆盖。此处裁切按左、上、宽、高。源须具备使用权，处理好身份信息，按实际标志位置裁掉边缘。默认静音，启用原声时按同一比率变速，写同名 JSON 核对帧数、源和清洗版摘要。输入颜色须核实，HDR 或非常规原色请先完成专用色彩转换。
+
+**节点执行 `scenic_run remote run maps`**。以下为配置形状，坐标和图源须换成本片核查结果。实测底图按中心纬度给定地面跨度，默认 3000 像素。外部准备的图片、字体、精灵或 OSM JSON 跨机前须在 assets/manifest.json 的 assets 数组逐项登记 path、sha256、category、credit.source、许可和隐私核验。已有 OSM 节点、道路与关系的原始 JSON 时用 `file`，省略时通过 Overpass 按范围下载并缓存。图层分类和路由见 [osm.py](../scripts/engine/osm.py)。路由只连可达的步行边；超过 `max_snap` 米须改到实测入口。按实测节点核对每一段及版权署名，不把自动路线当作实时通行证明。
+
+```json
+{
+  "maps":{
+    "osm":{"file":"assets/osm.json","center":[116.4264,39.9398],"meters":2800,"max_snap":60,
+      "stops":[{"id":"start","lon":116.427772,"lat":39.939706},{"id":"end","lon":116.426401,"lat":39.939789}]},
+    "history":{"file":"assets/chart.png","crop":[50,60,1450,1200],
+      "pixels":{"gate":[650,690]},"controls":[]}
+  }
+}
+```
+
+古图裁切框和 `pixels` 均基于原图。只有提供至少三个不共线的对应点 `{"lonlat":[经度,纬度],"pixel":[原图x,原图y]}` 才能通过 `locations` 投影经纬度。算法由 EPSG:3857 最小二乘拟合仿射矩阵，默认最大残差 8 像素。另留独立检查点，手绘原件局部畸变过大时分区复核。三层古图以处理好的原件为源，通过中值和高斯滤波退底，历史去缝与题签核验仍须先做。输出 `assets/{history,osm}_bounds.json` 及三层 PNG。古图路线用已校正的点名数组 `route`。地图动画见[漫步分册](opt-citywalk-cats.md)。

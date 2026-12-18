@@ -1,0 +1,264 @@
+"""按明确文件清单传输，节点内只运行已部署的制作命令。"""
+import json
+import hashlib
+import os
+import stat
+import contextlib
+import shutil
+import re
+import shlex
+import subprocess
+import tempfile
+import urllib.request
+from pathlib import Path
+from .common import env, approval, SCRIPTS, PUBLIC, read, config, digest, local, need
+
+STAGES = {"assets", "maps", "sandbox", "plan", "render", "master"}
+NAMES = {"scenic.json", "render-manifest.json", "design-tokens.json", "research/资料阶段计划.md",
+         "custom.py", "tts/manifest.json"}
+TYPES = {"assets": "png jpg jpeg webp json mp4 mov wav ttf otf",
+         "tts": "wav srt", "bgm": "mp3 wav flac m4a", "render": "png jpg mp4 json",
+         "output": "mp4 srt json jpg png"}
+
+
+def music_source(path,project=Path("."), *, freeze=None):
+    """共享曲目只允许计划中指名的一首，目录及多跳链接不解引用。"""
+    need(len(path.parts)==2 and path.parts[0]=="bgm" and not path.name.startswith(".")
+         and path.suffix in (".wav",".mp3",".flac",".m4a"),"单曲路径错误")
+    link=project/path
+    need(link.is_symlink() and not link.parent.is_symlink(),"只允许单曲直属链接")
+    setting=env(["BGM_LIBRARY_ROOT"])["BGM_LIBRARY_ROOT"]
+    workspace=project.resolve().parents[1]
+    roots=([Path(setting)] if setting else [])+[workspace/"bgm-library",Path.home()/"Coding/travel/bgm-library"]
+    git=subprocess.run(["git","-C",workspace,"rev-parse","--path-format=absolute","--git-common-dir"],capture_output=True,text=True)
+    if not git.returncode:
+        roots.append(Path(git.stdout.strip()).parent/"bgm-library")
+    existing=[root for root in roots if root.is_dir()]
+    need(existing and (not setting or Path(setting).is_dir()) and all(root.samefile(existing[0]) for root in existing),"共享曲库缺失或分裂")
+    root=existing[0].resolve()
+    target=link.parent/link.readlink()
+    need(not target.is_symlink() and target.parent.resolve()==root and target.is_file() and target.name==path.name,"链接越出曲库或曲名不符")
+    track=target.resolve()
+    if freeze:
+        track=freeze(str(path),track)
+    ledger=(root/"AUDIO_CREDITS.md").read_text()
+    sha=digest(track)
+    need(any(sha in line and track.name in line for line in ledger.splitlines()) and
+         any(track.name in line and "可直接商用复用" in line for line in ledger.splitlines()),"共享曲目待核")
+    need(str(path) in (project/"bgm/AUDIO_CREDITS.md").read_text(),"缺少本片分账")
+    return track
+
+
+def verify_transfer(files,cfg):
+    from .assets import registered,validate_rights,check_metadata
+    if "scenic.json" in files:
+        need(read(files["scenic.json"])==cfg,"项目配置已变化，重新核对后再推送")
+    for name,path in files.items():
+        if name.startswith("assets/") and name!="assets/manifest.json":
+            need(not any(a.get("source")==name for a in cfg.get("photos",[])),"不能同步照片原件")
+            sources=[s for s in cfg.get("videos",[]) if s.get("source")==name]
+            if sources:
+                for item in sources:
+                    validate_rights(item)
+                    need(item.get("source_sha256")==digest(path),"源视频摘要不符")
+            else:
+                registered(path,name=name,ledger=files.get("assets/manifest.json"))
+            if path.suffix.lower() not in (".ttf",".otf",".json"):
+                check_metadata(path)
+        elif name.startswith("bgm/"):
+            matches=[(i,b) for i,b in enumerate(cfg.get("bgm",[])) if b["file"]==name]
+            need(matches and all(b.get("sha256")==digest(path) for i,b in matches),"曲目未确认或摘要错误")
+            for i,b in matches:
+                approval(f"music-{i}",b,("user",),files=files,project=cfg)
+            check_metadata(path)
+        elif name.startswith("tts/") and not name.endswith(".json"):
+            mf=read(files.get("tts/manifest.json") or local("tts/manifest.json"))
+            need(name in ("tts/"+mf["audio_wav"],"tts/"+mf["srt"]),"只传旁白母带与字幕")
+            need(mf.get("hashes",{}).get(path.name)==digest(path),"母带或字幕摘要不符")
+            if path.suffix==".wav":
+                check_metadata(path)
+
+
+def allowed(name, pull=False, *, freeze=None):
+    path = Path(name)
+    linked=not pull and path.parts[:1]==("bgm",) and path.is_symlink()
+    if not linked:
+        path=local(name)
+    need(str(path)==name and re.fullmatch(r"[\w ./@()-]+",name) and
+         not re.search(r"secret|credential|\.env|private|api[_-]?key|password|token(?!s\.json)|id_rsa|auth|cookie",name,re.I),
+         "文件名不允许传输")
+    root = path.parts[0]
+    if name not in NAMES and not re.fullmatch(r"reviews/(?:visual-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
+        need(root in TYPES and len(path.parts)>1 and path.suffix[1:].lower() in TYPES[root].split(), "路径不在白名单")
+    if root=="tts" and name!="tts/manifest.json":
+        mf=read("tts/manifest.json")
+        need(name in ("tts/"+mf["audio_wav"],"tts/"+mf["srt"]),"只传旁白母带与字幕")
+    if pull:
+        need(root in ("render","output","assets") or name=="render-manifest.json", "只回传生产结果")
+        need(not name.startswith("render/gongbi_assets/") or "/qc/" in name or path.suffix==".json", "序列留在节点")
+    else:
+        need(root not in ("output","render"), "不可推送产物")
+        if linked:
+            path=music_source(path,freeze=freeze)
+        elif freeze:
+            path=freeze(name,path)
+        need(path.is_file(), f"缺少 {path}")
+        need(path.stat().st_nlink==1,"拒绝多链接输入")
+        if path.suffix.lower() in (".json",".md",".py",".srt"):
+            text = path.read_text()
+            if path.suffix.lower()==".json":
+                obj=json.loads(text)
+                text=json.dumps(obj,ensure_ascii=False)
+                if name=="scenic.json":
+                    names=obj.get("brand",{}).get("wechat_env",[])
+                    need(isinstance(names,list) and all(re.fullmatch("[A-Z][A-Z_0-9]+",n) for n in names),"公众号只接受变量名")
+            need(not re.search(r"(?i)BEGIN .*PRIVATE KEY|sk-[A-Za-z0-9_-]{16,}|(?:secret|password|token|api.key|authorization|cookie|private.key|passphrase|credentials?)[\"']?\s*[:=]|://[^/\s]+@|[?&](?:token|key|signature)=|/Users/|/Volumes/",text), "内容疑含敏感配置")
+        else:
+            with path.open("rb") as stream:
+                head=stream.read(32)
+            magic={"png":(b"\x89PNG",),"jpg":(b"\xff\xd8",),"jpeg":(b"\xff\xd8",),"webp":(b"RIFF",),"wav":(b"RIFF",b"RF64"),"mp3":(b"ID3",b"\xff"),"flac":(b"fLaC",),"ttf":(b"\0\1\0\0",),"otf":(b"OTTO",)}
+            ext=path.suffix.lower()[1:]
+            need(head.startswith(magic[ext]) if ext in magic else head[4:8] in (b"ftyp",b"moov",b"wide"),"文件内容与扩展名不符")
+    return path
+
+
+@contextlib.contextmanager
+def push_inputs(items,cfg):
+    """先分块冻结整批文件。只把已校验且解除路径关联的只读流交给 SSH。"""
+    with tempfile.TemporaryDirectory(prefix="scenic-push-") as directory, contextlib.ExitStack() as stack:
+        streams={}
+        identities={}
+
+        def freeze(name,source):
+            target=Path(directory)/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            sha=hashlib.sha256()
+            with os.fdopen(os.open(source,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),"rb") as src:
+                info=os.fstat(src.fileno())
+                need(stat.S_ISREG(info.st_mode) and info.st_nlink==1,"只接受单链接普通文件")
+                with target.open("xb") as out:
+                    while block:=src.read(1024*1024):
+                        sha.update(block)
+                        out.write(block)
+                end=os.fstat(src.fileno())
+                need((info.st_size,info.st_ctime_ns)==(end.st_size,end.st_ctime_ns),"冻结期间输入已变化")
+            target.chmod(0o400)
+            stream=stack.enter_context(target.open("rb"))
+            streams[name]=(stream,sha.hexdigest())
+            identities[name]=os.fstat(stream.fileno())
+            return target
+
+        names=dict.fromkeys(items)
+        need(sum(name.startswith("bgm/") for name in names)<=1,"每次只允许单曲实体")
+        files={name:allowed(name,freeze=freeze) for name in names}
+        verify_transfer(files,cfg)
+        for name in ("scenic.py","qc_video_master.py","engine/common.py","engine/maps.py","engine/osm.py",
+                     "engine/sandbox.py","engine/gongbi.py","engine/props.py","engine/scene.py","engine/plan.py",
+                     "engine/audio.py","engine/assets.py","engine/render.py","engine/master.py"):
+            need((SCRIPTS/name).is_file(),"引擎文件缺失")
+            dest="runtime/skills/scenic/scripts/"+name
+            files[dest]=freeze(dest,SCRIPTS/name)
+        for name in ("scripts/project.py","templates/design-tokens.json","templates/render-manifest.json"):
+            dest="runtime/references/video-production/"+name
+            files[dest]=freeze(dest,PUBLIC/name)
+        for name,path in files.items():
+            before=identities[name]
+            now=path.lstat()
+            need(os.path.samestat(before,now) and before.st_ctime_ns==now.st_ctime_ns
+                 and now.st_nlink==1,"待传副本在核验期间发生变化")
+            path.unlink()
+        yield streams
+
+
+def main(args):
+    cfg = config()
+    slug = cfg["slug"]
+    need(re.fullmatch("[a-z0-9][a-z0-9-]{1,70}",slug), "无效短名")
+    settings = env("REMOTE_COMPUTE_SSH REMOTE_COMPUTE_WORK_ROOT REMOTE_PYTHON_BIN REMOTE_BLENDER_BIN REMOTE_FFMPEG_BIN REMOTE_FFPROBE_BIN TTS_BASE_URL ASR_BASE_URL".split())
+    host, root, py, blender, ff, probe, tts, asr = settings.values()
+    need(host and not host.startswith("-") and all(x.startswith("/") for x in (root,py,blender,ff,probe)), "远端参数须为绝对路径")
+    q = shlex.quote
+    base = root.rstrip("/") + "/projects/" + slug
+    ssh = ["ssh","-oBatchMode=yes","-oConnectTimeout=6",host]
+
+    def call(cmd, **kw):
+        result=subprocess.run(ssh+[cmd], **kw)
+        if result.returncode:
+            raise SystemExit(f"远端命令未完成，状态 {result.returncode}。请检查节点日志。")
+        return result
+
+    def inside(cmd, **kw):
+        return call(f"cd {q(base)} && test \"$(pwd -P)\" = {q(base)} && "+cmd,**kw)
+
+    @contextlib.contextmanager
+    def transfer_lock():
+        # 持有与制作进程同一把锁，SSH 断开时文件描述符自动释放。
+        acquire="import fcntl,sys; f=open('scenic.lock','a'); fcntl.flock(f,6); print('READY',flush=True); sys.stdin.read()"
+        cmd=f'cd {q(base)} && test "$(pwd -P)" = {q(base)} && test ! -L scenic.lock && {q(py)} -c {q(acquire)}'
+        with subprocess.Popen(ssh+[cmd],stdin=subprocess.PIPE,stdout=subprocess.PIPE) as holder:
+            try:
+                need(holder.stdout.readline()==b"READY\n","节点正在写入或无法加锁")
+                yield
+            finally:
+                holder.stdin.close()
+
+    action, items = args.action,args.items
+    if action == "preflight":
+        call(f"set -e; df -h {q(root)}; {q(py)} -c 'import PIL, matplotlib,numpy; print(PIL.__version__,matplotlib.__version__,numpy.__version__)'; {q(blender)} -b --factory-startup --python-exit-code 1 --python-expr "+q("import bpy; p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='METAL'; p.get_devices(); assert any(d.type=='METAL' for d in p.devices)") + f"; {q(ff)} -version; {q(probe)} -version; test -f ~/Library/Fonts/NotoSansSC-Bold.otf && test -f ~/Library/Fonts/LxgwWenKai-Regular.ttf")
+        for url in (tts,asr):
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url.rstrip("/")+"/openapi.json",timeout=5) as r:
+                need("paths" in json.load(r), "服务不可用")
+        for file in cfg.get("brand",{}).get("cats",[]):
+            need(allowed(file).is_file(), "缺少精灵")
+        return
+    if action == "push":
+        with push_inputs(items,cfg) as streams:
+            call(f"umask 077; mkdir -p {q(base)}")
+            with transfer_lock():
+                for name,(stream,sha) in streams.items():
+                    parent = str(Path(name).parent)
+                    safe = " && ".join("test ! -L "+q(str(x)) for x in [Path(name),*Path(name).parents])
+                    cmd = f"umask 077; set -e; {safe} || exit 2; mkdir -p {q(parent)}; "
+                    existing = inside("("+cmd+f"if test -f {q(name)}; then shasum -a 256 < {q(name)}; fi)",capture_output=True).stdout
+                    if existing.startswith(sha.encode()):
+                        continue
+                    need(not existing or name!="render-manifest.json", "远端清单不同，先回传核对")
+                    if existing and name=="assets/manifest.json":
+                        previous=json.loads(inside("cat assets/manifest.json",capture_output=True).stdout)
+                        entries=json.load(stream)["assets"]
+                        stream.seek(0)
+                        need(all(a in entries for a in previous["assets"]),"请先回传合并旧台账，勿覆盖节点登记")
+                    else:
+                        need(not existing or not name.startswith(("assets/","bgm/")),"远端素材已存在不同版本，请另取文件名")
+                    inside("("+cmd+f"tmp=$(mktemp {q(parent+'/sync.XXXXXX')}); cat > \"$tmp\"; shasum -a 256 < \"$tmp\" | grep -q '^{sha} ' || exit 3; mv \"$tmp\" {q(name)})",stdin=stream)
+                    print("已核验",name)
+    elif action=="pull":
+        with transfer_lock():
+            for name in items:
+                path=allowed(name,True)
+                safe=" && ".join("test ! -L "+q(str(x)) for x in [path,*path.parents])
+                sha=inside(safe+f" && shasum -a 256 < {q(name)}",capture_output=True).stdout.decode().split()[0]
+                if path.exists():
+                    if digest(path)==sha:
+                        continue
+                    path=local(path.with_name(sha[:12]+"-"+path.name))
+                    if path.exists():
+                        need(digest(path)==sha,"回传目标已被占用")
+                        continue
+                path.parent.mkdir(parents=True,exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=path.parent) as f:
+                    inside(safe+" && cat "+q(name),stdout=f)
+                    need(digest(f.name)==sha, "回传摘要不符")
+                    f.seek(0)
+                    with path.open("xb") as target:
+                        shutil.copyfileobj(f,target)
+                    need(digest(path)==sha,"落盘摘要不符")
+                print("已核验",path,sha)
+    elif action=="run":
+        need(items and items[0] in STAGES and (items[0]!="assets" or items[1:]==["video"]), "阶段不允许")
+        cmd=shlex.join(["env","PYTHONDONTWRITEBYTECODE=1","BLENDER_BIN="+blender,"FFMPEG_BIN="+ff,"FFPROBE_BIN="+probe,py,"-u","runtime/skills/scenic/scripts/scenic.py",*items])
+        inside("test ! -L scenic.log && (set -o pipefail; "+cmd+" 2>&1 | tee -a scenic.log)")
+    elif action=="log":
+        inside("test ! -L scenic.log && tail -50 scenic.log")
+    else:
+        inside("("+q(py)+" -c "+q("import fcntl; f=open('scenic.lock','a'); fcntl.flock(f,6); print('空闲')")+" || echo 运行中; ls -lt render output 2>/dev/null || true)")

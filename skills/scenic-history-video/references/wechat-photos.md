@@ -69,3 +69,9 @@ python3 ~/.agents/skills/scenic-history-video/scripts/wechat_photos.py projects/
 2. 写草稿时优先取本机进程的 `WECHAT_APP_ID`、`WECHAT_APP_SECRET`，两者均未设置时从工作区根 `.env` 成对读取。不打印、不写入项目、不传渲染机。母版版本、摘要或终审状态不匹配时不上传。通过[稳定版令牌](https://developers.weixin.qq.com/doc/subscription/api/base/api_getstableaccesstoken.html)调用[永久图片素材](https://developers.weixin.qq.com/doc/subscription/api/material/permanent/api_addmaterial.html)、[新增贴图草稿](https://developers.weixin.qq.com/doc/subscription/api/draftbox/draftmanage/api_draft_add.html)及[获取草稿](https://developers.weixin.qq.com/doc/subscription/api/draftbox/draftmanage/api_getdraft.html)。不调用群发或公开发布。
 3. 按组核对 `newspic`、标题、逐行正文、图片数量和顺序。保留本机 `公众号贴图/微信回执.json`，同账号与同内容复用素材及草稿。标题、正文或图片发生变化时会另存新草稿，原草稿保留。切勿将回执加入正文或传到远端。
 4. 若接口拒绝，报告错误码和已核验组数，修正后重跑。若有 `pending`，先按回执中的目录、文件和清单核查后台。确认已写入时将实际素材或草稿 ID 记入对应 `bucket` 的 `key`，再移除 `pending`。确认未写入才能直接清掉该标记重试。无法核实、回读不符或账号变化时保留回执并报告，不盲目重发。
+
+## 2.0 品牌与本地接入
+
+`scenic.json` 的 `brand` 可写 `account,watermark,watermark_size,font,brush,cats,hide,wechat_env`。hide 给出成片帧区间数组 `[[起帧,尾帧]]`，左闭右开。默认沿用本机账号，示例使用虚构账号。实测底图颜色按 `maps.osm.colors` 调整，舞台配色只读本片设计参数。公众号只填两个大写变量名，按应用 ID、应用密钥顺序，未配置仍使用原变量。凭据值只在真实授权提交时从本机读取。测试片禁止提交。
+
+本机采用最终同版的 `render-manifest.json`、`assets/manifest.json` 和净图，保留 `old_photos.appearances`，按原规范核实并补齐 title、supplements 和许可。先执行 `python3 "$skill/scripts/wechat_photos.py" .`，无单图转载许可时停止。引擎只产出待审交付信息，不写终审通过状态，不调用带提交参数的命令。

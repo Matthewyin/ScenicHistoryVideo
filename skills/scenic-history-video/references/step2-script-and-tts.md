@@ -71,3 +71,12 @@
 二审前用稿件版本、段落和短引文关联[事实 ID](step1-research.md)，逐项核对年份、专名、形制与方位。编号只写在审核记录和 `分镜规划.md`，不朗读，不写入上屏字幕，也不改变冻结稿的散列。
 
 试听锁轴后，按 `seg_XX` 和词在该句的出现次序记录对齐区间。需要踩词的拆改、显影和路线到站，优先用已有对齐结果，只有句级时间时回听波形定位，禁止按字数均分。预留开场钩子、字幕与高潮气口。按[成片时间轴](step4-5-render-and-master.md)换算为全局帧。
+
+## 2.0 分段语音命令
+
+沿用 `pick_voice.py` 的抽签结果。只在本机本片目录运行 `python3 "$skill/scripts/scenic.py" voice`。节点地址和模型取工作区配置。默认读 `../../.env`，独立测试用 `SCENIC_ENV` 指定文件。参考 WAV 与 TXT 留在音色库，项目只记录引用。
+
+- [示例](../examples/tts_script.json) 使用预置演示声。已选参考音时用 `"voice_ref":{"reference":"../../tts-voice-library/人声/样本.wav","base_speed_factor":1.1}` 替换，去掉 `voice`。首次把单个 WAV 上传至本片 `tts_ref/<sha256>.wav` 并校验。远端已有同一库原件可填 `remote_rel_path`，限 `tts-voice-library/` 下的相对文件，摘要不一致立即停。倍速已体现在参考音时指定真实 `base_speed_factor`，句级 `atempo` 可显式覆盖。
+- 在 `tts/tts_script.json` 加冻结的 `source_script` 和 `source_sha256`，从“## 口播正文”至“## 编导自检附录”核对剥离编导标记后的逐字内容。每句使用 `display_text`，可另给 `tts_text`。顶层 `readings` 是精确替读表，按顺序替换后再处理四位年份与万以内整数。例 `{"600年":"六百年","应":"映"}`，同音替字须结合语境逐条复听。长数字、小数、专名请给明确读法。每段可写 `tone / speed / pause_after / instruct / temperature / subtitle_lines`，气口以秒计。小样短句只用于验机。
+- 先按 [证据约定](../README.md#送审与证据) 存 script 独审，核对朗读无误并获用户确认后存 voice 记录，随锁轴文件送至节点。原始 WAV、24 kHz 净音、16 kHz 对齐输入及 `check.json` 缓存在 `tts/segments/<摘要>/take-*/`，母带与字幕校验成功后才写 valid.json，记录 ASR 文本、相似度及逐字时间（相对该句起点）。只在模型、音色、逐字稿、读音、变速与合成参数一致且 WAV 摘要匹配时复用。请求超时或服务错误最多两次。单句、WAV、MP3、字幕、清单与缓存指针同批切换。可捕获异常按落盘身份恢复旧版，首批失败不保留半套交付文件。候选素材留供排查，失败候选不写入有效索引。中断后核对再重跑原命令，单句返修用 `voice --redo seg_02`，更改显示断句只需重建时间表。已确认母带必须先另存版本。程序不替用户锁轴。
+- 复查 `tts/narration.wav`、同名 MP3、SRT 和 `tts/manifest.json`。字幕时间按字级起点切分。切点落在多字项内须把分行移到词界或合并，重叠或倒序须重新对齐。时间不足时按对齐点合并或调整节奏。旧版存于 tts/history/ 原清单摘要目录，切换中断先复核该版各文件摘要。ASR 差异必须按原声复听，同音字也保留，不把相似度当作审校通过。原文、源音、确认记录和实测工具版本随片归档。

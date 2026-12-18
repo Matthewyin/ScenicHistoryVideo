@@ -35,3 +35,12 @@
 
 1. **Stage 3.1 单进程 `--mode qc` 与交卷前自修**：独立三维子 Agent（审批与写隔离见 [orchestration-and-audit.md](./orchestration-and-audit.md)，仅写 `render/sandbox_3d/*` 与 `render/gongbi_assets/{qc/*,anchors_qc.json}`）单进程跑 `--mode qc`，导出每镜首/中/尾 `2–3` 帧接触总表与 `anchors_qc.json`，**交卷前须自行调用高清读图完成 `≤ 2` 轮自修**（消灭穿模、形制偏差、沉降白线框、脚手架黑团、火场方块与锚点越界），未过 Stage 3.2 盲审与用户拍板严禁抢跑全量批渲。
 2. **Stage 3.2 放行后双进程批渲与坏帧机检**：全片共用同一三维场景保比例一致；放行后按 [opt-remote-compute.md](./opt-remote-compute.md) 拆双进程（`≤ 2`）并发渲染（脚本须原生支持 `--shot <shot_id>` 单镜重渲）；渲染后脚本逐镜核查**帧数、分辨率与像素亮度均值**（拦截全黑/全白/半截坏帧），生成 `render/gongbi_assets/manifest.json`；远端合成时 `gongbi_assets/` 直接留远端磁盘就地消费，Step 4 局部调整仅跑 `--shot <shot_id>` 并重出对应 `chunk_0k_video.mp4`。
+
+## 2.0 工笔引擎
+
+见 [几何与材质](../scripts/engine/gongbi.py)、[特效和人物](../scripts/engine/props.py)、[场景构建](../scripts/engine/scene.py)及 [配置示例](../examples/scenic.json)。以米为单位，东为 +X，北为 +Y。全部镜头共用 `sandbox.parts`，每个构件有唯一 `id`、`kind`、`size:[宽,深,高]`、`at`、`rotation`（绕 Z 轴角度）。按本期史料逐项核校，不沿用其他城门的形制结论。
+
+- `ground / water / terrain` 分别生成台面、水面和高度网格。`terrain.heights` 为等宽归一高度行数组。古图通过 `sandbox.ground` 给出 `file,width,height,X0_PX,Y_WALL_PX,Y_WALL_WORLD,MPP`，后四项为世界原点横像素、墙基纵像素、墙基世界 Y 和每像素米数。原图须北向校正。
+- `wall / gate / arrow / bridge` 用 `arches:[[横向中心,券宽,起拱高]]`，空数组表示实心。`bridge.ramp` 指两端引坡长。`gate.bays` 指面阔间数，`arrow.windows:[总层数,每面列数]` 均分在各楼层，`face` 为 ±1。`floors` 逐层给层高。`roof:[宽,深,举折高度]`、`style:xieshan|yingshan|cuanjian` 可独立配屋顶，`courtyard` 生成基础院墙。形制不符时按实证增写专属几何。
+- `sandbox.shots` 按镜号索引，填写 `period,evidence,frames,camera`。相机轨迹为 `[帧号,[焦点x,y,z],距离,仰角,方位角,可选焦距]`，序列从 1 起。静态设一帧。可指定 `anchors` 世界坐标、`timeline:true`、`exclude` 构件号及 `changes` 局部覆盖。`rise / sink` 对应起止帧，`path` 按底座 `key_move_path` 参数。专项镜头用 `custom` 指向本片 `custom.py` 的函数，签名 `(scene,m,ink,plain,objects,shot)`，追加文件列入 `inputs`。可导入 `gongbi` 和 `props` 构建脚手架、火烟、工匠与交通载具。
+- `scenic_run remote run sandbox --mode qc` 后取回 `render/gongbi_assets/qc/<镜号>.jpg`、QC 清单和必要锚点。静态样张可在本片分镜直接使用该目录下的关键帧 PNG 打样。待视觉盲审与用户样张确认后，按 [证据约定](../README.md#送审与证据) 逐镜记录 `visual-镜号` 的独审与用户决定。批渲核对本镜签名、拼图和各关键帧摘要。每个构件输出同位同向边、三角形和退化统计，冲突或 Blender 自动修网格即失败。同步后用 `scenic_run remote run sandbox --mode batch --jobs 2` 或加 `--shot gate`。缺帧、坏帧按摘要恢复，同镜新输入隔离目录。序列和 `anchors.json` 留在节点，完整性检查结果见 `render/gongbi_assets/manifest.json`。

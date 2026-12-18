@@ -19,7 +19,7 @@
 
 ---
 
-派发时将[镜头任务书字段](./video-production/shot-contract.md)补入现有任务书。审核报告按[缺陷分级与动态验收](./video-production/review-protocol.md)记录全局帧、证据和复检条件。P0–P3 表示处理优先级，独立审核的 `PASS / BLOCK`、用户确认和交付状态分别记录。选型审批、盲审隔离与同审核员复核按本文件执行。
+派发时将[镜头任务书字段](video-production/shot-contract.md)补入现有任务书。审核报告按[缺陷分级与动态验收](video-production/review-protocol.md)记录全局帧、证据和复检条件。P0–P3 表示处理优先级，独立审核的 `PASS / BLOCK`、用户确认和交付状态分别记录。选型审批、盲审隔离与同审核员复核按本文件执行。
 
 ## 二、原稿 `SHA-256` 防篡改、派发与同审核员复核闭环
 

@@ -1,5 +1,7 @@
 # scenic-history-video（景点历史科普视频全链路 Skill）
 
+当前版本 **2.0.3**。制作命令、示例及运行条件见[使用指南](skills/scenic-history-video/README.md)。
+
 将一座或多座历史景点、古建或城市遗迹，按确定性门禁从零产成可直接发布到小红书、视频号等平台的 **`9:16` 竖屏科普视频（`1080×1920`, `30/1` CFR）、三层标题、`3:4` 封面与发布文案包**。
 
 ## 核心特点
@@ -37,6 +39,8 @@ ScenicHistoryVideo/
 └── skills/
     └── scenic-history-video/
         ├── SKILL.md                                 # 主入口：竖屏甜区契约、按需加载路由表与 6 阶段门禁
+        ├── examples/                                # 示例工程输入
+        ├── tests/                                   # 离线回归测试
         ├── agents/
         │   └── openai.yaml                          # Agent UI 元数据
         ├── references/
@@ -52,6 +56,8 @@ ScenicHistoryVideo/
         │   ├── opt-citywalk-cats.md                 # [按需] Citywalk 贴路禁飞线、双猫跑抵嵌图与 5 层 Z 序
         │   └── opt-remote-compute.md                # [按需] 本机与远端算力分离、前缀白名单同步与常驻语音保护
         └── scripts/
+            ├── scenic.py                            # 制作引擎入口
+            ├── engine/                              # 制作模块
             ├── init_project.py                      # 初始化 projects/<slug>/ 标准目录树与资料阶段计划
             ├── pick_voice.py                        # 从用户确认的类别中随机选择单声道参考音频
             ├── check_coords_and_commons.py          # OSM 坐标 Haversine/象限核验 + Commons API 批量验活
@@ -61,6 +67,8 @@ ScenicHistoryVideo/
 ```
 
 ## 运行依赖
+
+完整引擎按阶段使用 Pillow、NumPy、FFmpeg、ffprobe 和 Blender，具体要求见随包使用指南。
 
 - 支持 Agent Skills 的客户端
 - **Python 3.10+**（运行 `scripts/` 下的确定性校验工具）

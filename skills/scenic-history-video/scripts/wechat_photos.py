@@ -129,14 +129,15 @@ def update_copy(project, groups):
         write(path, text.encode())
 
 
-def credentials(env_path):
-    keys = ("WECHAT_APP_ID", "WECHAT_APP_SECRET")
+def credentials(env_path, keys=("WECHAT_APP_ID", "WECHAT_APP_SECRET")):
+    check(isinstance(keys, (tuple, list)) and len(keys) == 2 and keys[0] != keys[1]
+          and all(re.fullmatch(r"[A-Z][A-Z0-9_]+", key) for key in keys), "请核对公众号变量名")
     values = [os.getenv(k, "").strip() for k in keys]
     if not any(values) and env_path.is_file():
         env = {}
         for row in env_path.read_text(encoding="utf-8-sig").splitlines():
-            match = re.fullmatch(r"\s*(?:export\s+)?(WECHAT_APP_ID|WECHAT_APP_SECRET)\s*=\s*(.*?)\s*", row)
-            if match:
+            match = re.fullmatch(r"\s*(?:export\s+)?([A-Z][A-Z0-9_]+)\s*=\s*(.*?)\s*", row)
+            if match and match.group(1) in keys:
                 key, value = match.groups()
                 env[key] = re.split(r"\s+#", value, 1)[0].strip().strip("'\"")
         values = [env.get(k) for k in keys]
@@ -179,7 +180,11 @@ def post(endpoint, payload, token=None, filename=None):
 
 
 def save_drafts(project, folder, groups):
-    appid, secret = credentials(project.parent.parent / ".env")
+    settings = project / "scenic.json"
+    cfg = read(settings) if settings.exists() else {}
+    check(not cfg.get("fixture"), "隔离测试片禁止上传")
+    names = cfg.get("brand", {}).get("wechat_env", ["WECHAT_APP_ID", "WECHAT_APP_SECRET"])
+    appid, secret = credentials(project.parent.parent / ".env", names)
     receipt = folder.parent / "微信回执.json"
     state = read(receipt) if receipt.exists() else {
         "account": digest(appid.encode()), "images": {}, "drafts": {}}

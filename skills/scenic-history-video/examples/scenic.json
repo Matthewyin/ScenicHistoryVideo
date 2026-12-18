@@ -1,0 +1,24 @@
+{
+  "voice_gain":{"seg_02":-4.5},
+  "slug":"scenic-demo",
+  "brand":{"account":"城与河","watermark":"@城与河","font":"NotoSansSC-Bold.otf","brush":"LxgwWenKai-Regular.ttf","wechat_env":["WECHAT_APP_ID","WECHAT_APP_SECRET"]},
+  "sandbox":{
+    "parts":[
+      {"kind":"ground","id":"paper","size":[800,800,1]},
+      {"kind":"gate","id":"gate","size":[38,18,10],"arches":[[0,6,4]],"bays":5,"floors":[6,5]},
+      {"kind":"water","id":"river","at":[0,-25,0.1],"size":[400,14,0.1]},
+      {"kind":"bridge","id":"bridge","at":[0,-25,0],"ramp":6,"rotation":90,"size":[20,7,4],"arches":[[0,5,1]]},
+      {"kind":"wall","id":"east","at":[49,0,0],"size":[60,12,9]},
+      {"kind":"wall","id":"west","at":[-49,0,0],"size":[60,12,9]}
+    ],
+    "shots":{
+      "gate":{"frames":1,"period":"虚构演示","evidence":"几何示例，无历史指涉","camera":[[1,[0,-6,10],80,29,156]],"anchors":{"屋脊":[0,0,27]}}
+    }
+  },
+  "cover":{"image":"assets/paper.png","title":"石桥那头有座城楼","accent":"石桥"},
+  "shots":[
+    {"id":"A","kind":"sequence","sequence":"gate","chapter":"城与河","caption":"城楼与石桥 · 构造示意","chunk":1,"start":0,"zoom":[1,1.09]},
+    {"id":"B","kind":"photo","file":"assets/paper.png","chapter":"沿河","chunk":2,"start":"seg_02","zoom":[1,1.15]},
+    {"id":"C","kind":"custom","draw":"river","chapter":"沿河","chunk":2,"start":"seg_03","transition":12}
+  ]
+}

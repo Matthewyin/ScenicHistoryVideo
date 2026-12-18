@@ -51,7 +51,7 @@ def main() -> int:
 
     helper = Path(__file__).resolve().parents[1] / "references/video-production/scripts/project.py"
     if not helper.is_file():
-        print(f"[FAIL] 缺少随包公共规范工具：{helper}", file=sys.stderr)
+        print(f"[FAIL] 缺少本机公共规范工具：{helper}", file=sys.stderr)
         return 1
     plan_path = proj / "research" / "资料阶段计划.md"
     if not plan_path.exists() and any((proj / name).exists() for name in ("design-tokens.json", "render-manifest.json")):

@@ -4,7 +4,7 @@
 
 ---
 
-编码前正确转换色彩。分段与母版按[公共复核表的 30 fps 机检口径](./video-production/review-protocol.md)核对限幅 BT.709、逐帧时间戳、单帧黑场及拼接边界。终检传 `--chunks-dir`，无水印母版与各段首末帧必须逐一对应。
+编码前正确转换色彩。分段与母版按[公共复核表的 30 fps 机检口径](video-production/review-protocol.md)核对限幅 BT.709、逐帧时间戳、单帧黑场及拼接边界。终检传 `--chunks-dir`，无水印母版与各段首末帧必须逐一对应。
 
 ## 一、主字幕样式、五大排版铁律与 `--domcheck` 硬边界
 
@@ -42,7 +42,7 @@
 
    - 对纯插入，成片时间等于母带时间加此前所有插片净增量。净增量为插片及新气口时长减去被占用的原时长。用整数毫秒或采样点累计，逐个公共边界统一取整到帧，禁止每段独立累加舍入。被替换的区间单独映射。示例为母带 `10.000s` 前净增 `2.000s`，词点应在成片 `12.000s`，即 F360。
    - 不可提前揭示的动作取不早于词头的第一帧 `ceil(t × 30)`。检查前一帧、触发帧及动作落定帧，听看地名、路径抵达、建筑生长和消失是否对应。插片的前后气口、原声、字幕、水印及 BGM 避让共用成片时间轴。
-   - 将冻结的逐章时间表、事实映射、地图和资产记录纳入[渲染清单](./video-production/render-manifest.md)。分段开工或恢复前运行 `project.py check`。修改事实先重核影响的稿句，已冻结的稿件或配音另起版本并复走受影响门禁；时间偏移变化要查到后续重新对齐处。
+   - 将冻结的逐章时间表、事实映射、地图和资产记录纳入[渲染清单](video-production/render-manifest.md)。分段开工或恢复前运行 `project.py check`。修改事实先重核影响的稿句，已冻结的稿件或配音另起版本并复走受影响门禁；时间偏移变化要查到后续重新对齐处。
    - 渲染器从实际用图记录导出[老照片出场表](./wechat-photos.md)，按图片在成片中首次可见的全局帧计，包含片头、插片和对照镜。每次换版用新表替换旧表。
 
 2. **单段双产物契约（脚本须原生支持 `--chunk C0k` 与 `--shots Sxx`）**：
@@ -82,3 +82,22 @@
      ```
    - 审核线程按 [orchestration-and-audit.md](./orchestration-and-audit.md)（表 D）独立核验接缝前后帧与 `16–30` 帧全片总览，落盘 `审核记录-成片-vN.md`；`PASS` 后仅清理明确授权的本项目临时文件，保留审片记录及验收证据（**保留定稿 `render/chunks/chunk_0k_video.mp4` 与 3D 脚本资产备局部秒改**）。
    - **本机贴图交付**。终审 `PASS` 后按[老照片贴图流程](./wechat-photos.md)核对定稿帧和单图许可、生成 `发布稿.md`、写入公众号草稿并回读。不要等待封面风格确认。
+
+## 2.0 节点命令与局部返修
+
+以下命令使用 [README](../README.md) 的 `scenic_run`。在本片目录操作，同步阶段所需的单个输入。原审批顺序始终有效。
+
+1. 在 `scenic.json` 的 `shots` 数组中按出场顺序给出唯一 `id`、从 1 起的连续 `chunk`、`chapter`、可选 `caption`、`kind` 和旁白轴 `start`（整数帧或 seg_XX）。首镜从 0 开始，尾帧由下一镜或旁白总时长确定。章节切点应选在气口。按已核验的 `design-tokens.json` 设置字号与安全区。
+2. `scenic_run remote run plan` 将本片逐章分镜和相关输入摘要登记到 `render-manifest.json`，调用公共 `project.py check`。用 `scenic_run remote run render --samples` 取各镜首中尾样张。首次 3D 样张用 QC 静帧作为 photo，待 Stage 3.2 放行后才切换为序列并更新计划。按审核要求单独复查极值帧和接缝。首中尾 PNG 和 samples.jpg 均须送审，按 [证据约定](../README.md#送审与证据) 登记 samples-C01 等双份记录。
+3. `scenic_run remote run render --chunk C01 --domcheck` 逐帧绘制、查边界和字幕、运行原机检。每版路径为 `render/chunks/<本段摘要>/chunk_01_video.mp4`、同目录 `chunk_01_preview.mp4`、`board.jpg` 和 `qc.json`。命令打印实际目录。回传预览、拼图和清单。另按原规范补足全幅审核帧。定制图层、像素里的字、真实历史信息与连续动作须人工检查。
+4. 每章独立抽帧复核通过且用户明确认可该预览后，按同一证据约定登记 C01 等双份记录。复核分段签名与预览、无声段、board.jpg 三份摘要。下一章及总装会回验前序段。旧版单文件确认失效。
+5. 全部通过才执行 `scenic_run remote run master --no-bgm`，已确认配乐时去掉 `--no-bgm`。按版独占 `output/vN/`，保留分段快照、响度报告、成片与水印版、两份 SRT、记录字刷与避让时段的 watermark.json、甜区图及 QC。只有终审人能根据审核记录将交付状态由 pending_review 改成 PASS。失败目录也占用版本号。
+6. 返修先对冻结版运行 `project.py check`。任一差异会阻断旧计划。配置整体差异先记为 `outside_chunks`，需按新旧镜号比对。确认范围后同步改稿，执行 `scenic_run remote run plan --revise` 归档旧清单与设计参数，按实际差异撤销受影响段批准。运行 `scenic_run remote run render --shots B --domcheck` 重做 B 所在章节，每次限一章。校验缓存、复审接缝，再做新版总装。改声轨可能影响所有预览。定制脚本与映射表作为真实依赖登记。
+
+### 分镜字段
+
+- `photo.file`、`compare.file / second` 分别表示照片与对照，默认交叉叠化，`wipe:true` 从左擦入。焦点和倍率见漫步分册。老照片须与片内台账路径一致。渲染器按每次可见记录，整图蒙版尚未显露时不提前登记。
+- `map` 见[漫步分册](opt-citywalk-cats.md)。`sequence.sequence` 为三维镜号，按源帧 15 fps 取样，静帧可推拉。`years` 为年代短词数组。`arrow:[[x1,y1],[x2,y2]]` 以画面内部像素定位。段内 `transition` 指淡入帧数，配 `mask` 则按灰度显现。
+- `video.file` 使用标准化视频。`offset` 是源起始帧，`original_audio` 启用原声，`gain` 单位 dB。叠加镜默认占用现有时长。纯插入追加 `insert_frames` 并让下一镜从同一旁白轴位置开始。必须在语句之间。插片净增量一次映射到画面、配音、SRT、底噪检查和水印，原旁白清单不改。
+- `custom.draw` 指向本片 `custom.py` 的函数，参数 `(shot,index,t,size)` 分别为分镜、局部帧、平滑进度和可用画面尺寸。返回等尺寸 RGB 图像及当前实际可见的老照路径列表。若叠加局部转场，必须改为返回老照相对路径到等尺寸 L 模式遮罩的字典，白色为当前照片像素，黑色为不可见。地图到站卡自动登记。间接依赖列入 `inputs`。见[独立示例](../examples/custom.py)。
+- `voice_gain` 按句号映射增益 dB，只改混音。顶层 `bgm` 数组各项提供 `file,sha256,start,end,offset,gain,fade`，时间区间按成片全局帧，offset 按源帧，fade 单位秒。先按原规范处理配乐音色与分段，原声区间自动避让。只用整轨参考声合成预览和母版，禁止拼接 AAC。两遍线性归一之前若真峰余量不足，先限峰并重测。动态归一回退、任一最终硬指标失败均会阻断交付。

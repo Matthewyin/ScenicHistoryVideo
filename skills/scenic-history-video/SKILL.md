@@ -9,11 +9,15 @@ description: 景点历史与人文地理科普短视频全链路工作流：从�
 
 > **核心不变量**：**史实先于文案，配音时间轴先于分镜，风格样张先于分段渲染，按口播章节逐段出片、逐段经独立审核与用户确认后再做下一段，全部通过后无损流拷贝总装。**
 
+### 2.0.3 可执行入口
+
+先读当前阶段分册里的命令。统一入口 [scripts/scenic.py](scripts/scenic.py) 在本片目录运行，按需加载 [引擎模块](scripts/engine)。各审批点先按 [送审与证据](README.md#送审与证据) 绑定原始决定和本版文件。部署、回归与迁移见同页。项目配置见 [scenic.json](examples/scenic.json)，专属镜头放本片 `custom.py`。原初始化、独立审核、选声、样张、逐段确认、版本保护、微信本地整理和终审门禁继续生效。禁止用测试模式制作生产片。
+
 ### 制作时按阶段查阅
 
-用户当前指令优先于 Skill。原初始化命令同时建立[本片设计参数](./references/video-production/design-tokens.md)、`render-manifest.json`、`DECISIONS.md`、`HANDOFF.md`，已存在的文件保留。只做咨询、考证或文案时无需初始化。Step 1–4 用事实编号串起出处、口播、词点、地图锚点和成片帧。每段确认绑定实际审看的版本，变更只重审受影响部分。
+用户当前指令优先于 Skill。原初始化命令同时建立[本片设计参数](references/video-production/design-tokens.md)、`render-manifest.json`、`DECISIONS.md`、`HANDOFF.md`，已存在的文件保留。只做咨询、考证或文案时无需初始化。Step 1–4 用事实编号串起出处、口播、词点、地图锚点和成片帧。每段确认绑定实际审看的版本，变更只重审受影响部分。
 
-按需查[公共规范](./references/video-production/README.md)。分镜或获批派发时补齐[任务书](./references/video-production/shot-contract.md)，跨机装配前[冻结输入](./references/video-production/reproducibility.md)，分段与续渲前[检查清单](./references/video-production/render-manifest.md)，送审时[分级复检](./references/video-production/review-protocol.md)，切换阶段或中断时[记录决定与恢复点](./references/video-production/handoff.md)。沿用本流程的预算、审批和审核分工。
+按需查[公共规范](references/video-production/README.md)。分镜或获批派发时补齐[任务书](references/video-production/shot-contract.md)，跨机装配前[冻结输入](references/video-production/reproducibility.md)，分段与续渲前[检查清单](references/video-production/render-manifest.md)，送审时[分级复检](references/video-production/review-protocol.md)，切换阶段或中断时[记录决定与恢复点](references/video-production/handoff.md)。沿用本流程的预算、审批和审核分工。
 
 ---
 
@@ -50,14 +54,14 @@ description: 景点历史与人文地理科普短视频全链路工作流：从�
 | --- | --- | --- |
 | **Phase 0 立项建目录** | 本文件 Phase 0 | [scripts/init_project.py](./scripts/init_project.py) |
 | **所有子 Agent / 跨 Provider 盲审派发与验收** | [references/orchestration-and-audit.md](./references/orchestration-and-audit.md) | `shasum -a 256` + 各阶段校验脚本 |
-| **Step 1 史实考证、公版库检索与坐标图文反校** | [references/step1-research.md](./references/step1-research.md) | [scripts/check_coords_and_commons.py](./scripts/check_coords_and_commons.py) |
-| **Step 2 口播写稿、首屏钩子绑定与分段 TTS** | [references/step2-script-and-tts.md](./references/step2-script-and-tts.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py) |
-| **Step 3 双路并行、素材净边打码与双地图 LOD** | [references/step3-assets-and-maps.md](./references/step3-assets-and-maps.md) | — |
-| *└─ 按需：含已毁/剧变古建演变或结构沙盘* | [references/opt-3d-sandbox.md](./references/opt-3d-sandbox.md) | — |
-| *└─ 按需：配置了 `REMOTE_COMPUTE_SSH` 远端节点* | [references/opt-remote-compute.md](./references/opt-remote-compute.md) | — |
-| **Step 4 分段渲染确认 & Step 5 无损总装终审** | [references/step4-5-render-and-master.md](./references/step4-5-render-and-master.md) | [scripts/qc_video_master.py](./scripts/qc_video_master.py) |
-| *└─ 按需：含 Citywalk 实地漫步路线段落* | [references/opt-citywalk-cats.md](./references/opt-citywalk-cats.md) | — |
-| **Step 6 三层标题、A–H 封面与发布文案包** | [references/step6-cover-and-publish.md](./references/step6-cover-and-publish.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py) |
+| **Step 1 史实考证、公版库检索与坐标图文反校** | [references/step1-research.md](./references/step1-research.md) | [scripts/check_coords_and_commons.py](./scripts/check_coords_and_commons.py)  · `assets search` |
+| **Step 2 口播写稿、首屏钩子绑定与分段 TTS** | [references/step2-script-and-tts.md](./references/step2-script-and-tts.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py)  · `voice` |
+| **Step 3 双路并行、素材净边打码与双地图 LOD** | [references/step3-assets-and-maps.md](./references/step3-assets-and-maps.md) | `assets prepare · assets video · maps` |
+| *└─ 按需：含已毁/剧变古建演变或结构沙盘* | [references/opt-3d-sandbox.md](./references/opt-3d-sandbox.md) | `sandbox` |
+| *└─ 按需：配置了 `REMOTE_COMPUTE_SSH` 远端节点* | [references/opt-remote-compute.md](./references/opt-remote-compute.md) | `remote` |
+| **Step 4 分段渲染确认 & Step 5 无损总装终审** | [references/step4-5-render-and-master.md](./references/step4-5-render-and-master.md) | [scripts/qc_video_master.py](./scripts/qc_video_master.py)  · `plan · render · master` |
+| *└─ 按需：含 Citywalk 实地漫步路线段落* | [references/opt-citywalk-cats.md](./references/opt-citywalk-cats.md) | `maps · render` |
+| **Step 6 三层标题、A–H 封面与发布文案包** | [references/step6-cover-and-publish.md](./references/step6-cover-and-publish.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py)  · `cover` |
 | **Step 1、3–5 登记老照，终审后生成公众号贴图** | [references/wechat-photos.md](./references/wechat-photos.md) | [scripts/wechat_photos.py](./scripts/wechat_photos.py) |
 
 ---

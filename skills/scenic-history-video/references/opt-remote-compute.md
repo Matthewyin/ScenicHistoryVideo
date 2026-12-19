@@ -1,5 +1,7 @@
 # 可选模块：远端算力分工、增量同步与并发保护（Step 2–5）
 
+[独立老照片短片](archival-video.md)使用同级 -archival 目录，remote run archival 只开放 plan、samples、render、master。短片 remote preflight 只检查制作所需的算力、字体、Python 图像依赖和音视频工具，不连接语音或 Blender。推送前检查短片独立目录和文件清单，拉回只接受当前版本的短片审看及交付路径，单曲使用 archival-vN-music 决定，短片终审、封面与草稿留本机。
+
 > **加载条件**：当工作区 `.env` 或 `AGENTS.md` 配置了 `REMOTE_COMPUTE_SSH` 远端算力与常驻语音节点时加载。所有连接地址、工作根目录与工具路径一律从工作区 `.env` / `AGENTS.md` 读取，**严禁将私有 IP、账号或个人挂载盘符写进技能文件，严禁向远端拷贝云端 API Key（如 `OPENAI_API_KEY`）或外置公版素材总库**。
 
 ---
@@ -40,5 +42,5 @@
 - `scenic_run remote push scenic.json design-tokens.json render-manifest.json research/资料阶段计划.md` 初次同步。先确认计划可跨机，只留必要资料。以后仅列明确的素材或输入路径。运行时白名单脚本及公共检查器随命令按 SHA-256 增量部署。节点不依赖本机历史项目、其他 Skill 或环境文件。工作清单已在远端更新后不要重复推送本机旧清单。
 - 推送前先按 1 MiB 分块生成本机私有临时副本并计算 SHA-256。许可、登记、审批和元数据都核对待发副本。开始 SSH 前移除副本路径，保留只读文件描述符发送同一份字节。源文件在冻结途中变化会停止本次操作，冻结后更换源文件不会改变在途内容。为整批文件预留本机临时盘空间和可用文件描述符，不足时按明确清单分批。
 - 引擎直接用 SSH 流传输逐个普通文件，限定可用根、扩展名、已登记母带和已核验净图。文本再检查常见凭据格式，二进制检查文件头。素材还查台账、授权、隐私、摘要和容器元数据。没有目录镜像或删除逻辑。唯一允许的链接为共享曲库下已确认的单曲。核对曲库同一性、总账商业复用状态与哈希、片内分账、bgm 数组中的 file 和 sha256，先取得 [music-序号 决定](../README.md#送审与证据)，再逐次用 `scenic_run remote push bgm/文件名` 发送单首实体。多跳链接、整库或一批多首会被阻止。节点计划读取普通文件，本地计划按摘要物化单首。不得把凭据写进照片元数据、代码、配置、素材说明或命令行。自定义代码和素材需先人工核查。
-- `scenic_run remote run <阶段> ...` 只能运行 maps、assets video、sandbox、plan、render 或 master。传输和阶段执行互斥。中断时先运行 `scenic_run remote status` 与 `scenic_run remote log`，核对锁和最近日志。排除在途任务后重跑同一命令。输入相同的三维逐帧核验，完整分段核验视频、预览、拼图后复用。重跑总装新建版本。
+- `scenic_run remote run <阶段> ...` 只能运行 maps、assets video、sandbox、plan、render、master 或上列 archival 子命令。传输和阶段执行互斥。中断时先运行 `scenic_run remote status` 与 `scenic_run remote log`，核对锁和最近日志。排除在途任务后重跑同一命令。输入相同的三维逐帧核验，完整分段核验视频、预览、拼图后复用。重跑总装新建版本。
 - `scenic_run remote pull render-manifest.json` 回传清单。其他输出逐个列完整的相对路径。若本机同名内容不同，生成带摘要前缀的副本，不能直接视为当前版。核对后按版本归档。三维批渲序列留在节点。每次均检查源、传输、目标摘要。

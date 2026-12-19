@@ -1,4 +1,4 @@
 interface:
   display_name: "scenic-history-video（景点历史科普视频）"
-  short_description: "景点历史短片策划、地方记忆与评论互动、往期联动、口播、画面核验、制作和发布稿"
-  default_prompt: "使用 $scenic-history-video 制作一期景点历史科普短视频，考证后先给我三种讲法和开场，选定后再写稿制作，交付封面、发布稿和公众号老照片贴图草稿。"
+  short_description: "景点历史短片策划、地方记忆与评论互动、往期联动、口播、独立老照片短片、画面核验、制作和发布稿"
+  default_prompt: "使用 $scenic-history-video 制作一期景点历史科普短视频，考证后先给我三种讲法和开场，选定后再写稿制作，古建完整制作同期交付正片、独立无口播老照片短片、两套封面文案和公众号老照片贴图草稿。"

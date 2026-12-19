@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+from engine.publish_copy import edit_copy
 import hashlib
 import http.client
 import json
@@ -110,10 +111,10 @@ def batches(title, photos):
 
 def update_copy(project, groups):
     path = project / "发布稿.md"
-    check(not path.is_symlink(), "请使用项目内的发布稿.md 普通文件")
-    old = path.read_bytes().decode() if path.exists() else ""
-    check(old.count(BEGIN) == old.count(END) <= 1 and old.find(BEGIN) <= old.find(END),
-          "发布稿中的贴图区块标记异常，请核对")
+    edit_copy(path, lambda old: photo_block(old, groups))
+
+
+def photo_block(old, groups):
     block = [BEGIN, "## 微信公众号贴图"]
     for title, body, _ in groups:
         block.extend([f"### 贴图标题\n\n{title}", f"### 贴图文案\n\n```text\n{body}\n```"])
@@ -125,8 +126,7 @@ def update_copy(project, groups):
         text = old.partition(BEGIN)[0] + text + old.partition(END)[2]
     else:
         text = old + ("" if not old or old.endswith("\n\n") else "\n" if old.endswith("\n") else "\n\n") + text + "\n"
-    if text != old:
-        write(path, text.encode())
+    return text
 
 
 def credentials(env_path, keys=("WECHAT_APP_ID", "WECHAT_APP_SECRET")):

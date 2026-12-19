@@ -13,8 +13,8 @@ import urllib.request
 from pathlib import Path
 from .common import env, approval, SCRIPTS, PUBLIC, read, config, digest, local, need
 
-STAGES = {"assets", "maps", "sandbox", "plan", "render", "master"}
-NAMES = {"scenic.json", "render-manifest.json", "design-tokens.json", "research/资料阶段计划.md",
+STAGES = {"archival", "assets", "maps", "sandbox", "plan", "render", "master"}
+NAMES = {"archival.json", "scenic.json", "render-manifest.json", "design-tokens.json", "research/资料阶段计划.md",
          "custom.py", "tts/manifest.json"}
 TYPES = {"assets": "png jpg jpeg webp json mp4 mov wav ttf otf",
          "tts": "wav srt", "bgm": "mp3 wav flac m4a", "render": "png jpg mp4 json",
@@ -49,12 +49,53 @@ def music_source(path,project=Path("."), *, freeze=None):
     return track
 
 
+def archival_request(cfg, items):
+    return ("archival_version" in cfg or cfg.get("slug","").endswith("-archival") or Path.cwd().name.endswith("-archival")
+             or Path("archival.json").is_file() or any(n == "archival" or n == "archival.json"
+             or n.startswith(("reviews/archival-", "render/archival-work/", "output/archival/", "output/test/archival")) for n in items))
+
+
+def archival_assets(files,cfg):
+    """在首次连接之前核验整批净图。正片原视频、未入选文件和测试替身没有旁路。"""
+    from PIL import Image
+    from .archival import identity, unique, validate
+    from .assets import registered, check_metadata
+    identity(cfg)
+    paths = [n for n in files if n.startswith("assets/") and n!="assets/manifest.json"]
+    if not paths:
+        return
+    listing = read(files.get("archival.json") or local("archival.json"))
+    ledger = files.get("assets/manifest.json") or local("assets/manifest.json")
+    selected = []
+    for name in paths:
+        path = files[name]
+        rows = [row for row in listing["shots"] if row["path"] == name]
+        need(len(rows)==1 and path.suffix.lower() in (".jpg",".jpeg",".png",".webp"),
+             "只同步短片核准入选的净图")
+        need(not any(src.get("source")==name for k in ("photos","videos") for src in cfg.get(k,[])),
+             "短片不能推送源文件")
+        item = registered(path, name=name, ledger=ledger)
+        row = rows[0]
+        need(not item.get("test_only") and not row.get("test_only"), "只同步短片核准入选的净图")
+        need(row.get("sha256",item["sha256"])==item["sha256"],"短片入选文件摘要不符")
+        validate(row, item, row.get("map",False))
+        check_metadata(path)
+        with Image.open(path) as image:
+            need(not getattr(image,"is_animated",False),"短片只允许静态图")
+        if not row.get("map"):
+            selected.append(dict(item,original_id=row["original_id"]))
+    unique(selected)
+
+
 def verify_transfer(files,cfg):
     from .assets import registered,validate_rights,check_metadata
     if "scenic.json" in files:
         need(read(files["scenic.json"])==cfg,"项目配置已变化，重新核对后再推送")
+    short = archival_request(cfg, files)
+    if short:
+        archival_assets(files,cfg)
     for name,path in files.items():
-        if name.startswith("assets/") and name!="assets/manifest.json":
+        if not short and name.startswith("assets/") and name!="assets/manifest.json":
             need(not any(a.get("source")==name for a in cfg.get("photos",[])),"不能同步照片原件")
             sources=[s for s in cfg.get("videos",[]) if s.get("source")==name]
             if sources:
@@ -69,7 +110,12 @@ def verify_transfer(files,cfg):
             matches=[(i,b) for i,b in enumerate(cfg.get("bgm",[])) if b["file"]==name]
             need(matches and all(b.get("sha256")==digest(path) for i,b in matches),"曲目未确认或摘要错误")
             for i,b in matches:
-                approval(f"music-{i}",b,("user",),files=files,project=cfg)
+                scope = f"music-{i}"
+                if "archival_version" in cfg:
+                    scope = f"archival-{cfg['archival_version']}-music"
+                    need(b.get("instrumental") is True and b.get("no_content_id") is True
+                         and b.get("license_checked") is True and b.get("evidence"), "短片配乐授权不完整")
+                approval(scope,b,("user",),files=files,project=cfg)
             check_metadata(path)
         elif name.startswith("tts/") and not name.endswith(".json"):
             mf=read(files.get("tts/manifest.json") or local("tts/manifest.json"))
@@ -88,7 +134,7 @@ def allowed(name, pull=False, *, freeze=None):
          not re.search(r"secret|credential|\.env|private|api[_-]?key|password|token(?!s\.json)|id_rsa|auth|cookie",name,re.I),
          "文件名不允许传输")
     root = path.parts[0]
-    if name not in NAMES and not re.fullmatch(r"reviews/(?:visual-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
+    if name not in NAMES and not re.fullmatch(r"reviews/(?:archival-v[1-9][0-9]*-(?:samples|C[0-9]+|music)|visual-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
         need(root in TYPES and len(path.parts)>1 and path.suffix[1:].lower() in TYPES[root].split(), "路径不在白名单")
     if root=="tts" and name!="tts/manifest.json":
         mf=read("tts/manifest.json")
@@ -152,13 +198,19 @@ def push_inputs(items,cfg):
         need(sum(name.startswith("bgm/") for name in names)<=1,"每次只允许单曲实体")
         files={name:allowed(name,freeze=freeze) for name in names}
         verify_transfer(files,cfg)
-        for name in ("scenic.py","qc_video_master.py","engine/common.py","engine/maps.py","engine/osm.py",
-                     "engine/sandbox.py","engine/gongbi.py","engine/props.py","engine/scene.py","engine/plan.py",
-                     "engine/audio.py","engine/assets.py","engine/render.py","engine/master.py"):
+        runtime = ["scenic.py","qc_video_master.py","engine/common.py","engine/plan.py",
+                   "engine/audio.py","engine/assets.py","engine/render.py","engine/master.py"]
+        public = []
+        if "archival_version" in cfg:
+            runtime.extend(["engine/archival.py","engine/archival_render.py"])
+        else:
+            runtime.extend(["engine/maps.py","engine/osm.py","engine/sandbox.py","engine/gongbi.py","engine/props.py","engine/scene.py"])
+            public = ["scripts/project.py","templates/design-tokens.json","templates/render-manifest.json"]
+        for name in runtime:
             need((SCRIPTS/name).is_file(),"引擎文件缺失")
             dest="runtime/skills/scenic/scripts/"+name
             files[dest]=freeze(dest,SCRIPTS/name)
-        for name in ("scripts/project.py","templates/design-tokens.json","templates/render-manifest.json"):
+        for name in public:
             dest="runtime/references/video-production/"+name
             files[dest]=freeze(dest,PUBLIC/name)
         for name,path in files.items():
@@ -174,9 +226,34 @@ def main(args):
     cfg = config()
     slug = cfg["slug"]
     need(re.fullmatch("[a-z0-9][a-z0-9-]{1,70}",slug), "无效短名")
-    settings = env("REMOTE_COMPUTE_SSH REMOTE_COMPUTE_WORK_ROOT REMOTE_PYTHON_BIN REMOTE_BLENDER_BIN REMOTE_FFMPEG_BIN REMOTE_FFPROBE_BIN TTS_BASE_URL ASR_BASE_URL".split())
-    host, root, py, blender, ff, probe, tts, asr = settings.values()
-    need(host and not host.startswith("-") and all(x.startswith("/") for x in (root,py,blender,ff,probe)), "远端参数须为绝对路径")
+    action, items = args.action,args.items
+    short = archival_request(cfg, items)
+    names = "REMOTE_COMPUTE_SSH REMOTE_COMPUTE_WORK_ROOT REMOTE_PYTHON_BIN REMOTE_FFMPEG_BIN REMOTE_FFPROBE_BIN".split()
+    if short:
+        from .archival import identity
+        test, version = identity(cfg)
+        if action == "run":
+            need(len(items)>1 and items[0]=="archival" and items[1] in ("plan","samples","render","master"),
+                 "短片只允许远端制作及机检")
+        if action == "pull":
+            roots = ("output/test/archival-work","output/test/archival") if test else ("render/archival-work","output/archival")
+            for name in items:
+                need(any(name.startswith(f"{root}/{version}/") for root in roots), "只能拉回短片本版文件")
+                allowed(name, True)
+        if action == "push":
+            for name in items:
+                need(name in ("scenic.json","archival.json","design-tokens.json","assets/manifest.json")
+                     or name.startswith(("assets/","bgm/",f"reviews/archival-{version}-")), "不可推送非本版短片文件")
+    else:
+        names.insert(3,"REMOTE_BLENDER_BIN")
+        names.extend(["TTS_BASE_URL","ASR_BASE_URL"])
+    settings = env(names)
+    host, root, py, ff, probe = [settings[k] for k in ("REMOTE_COMPUTE_SSH","REMOTE_COMPUTE_WORK_ROOT",
+                                                       "REMOTE_PYTHON_BIN","REMOTE_FFMPEG_BIN","REMOTE_FFPROBE_BIN")]
+    if not short:
+        blender, tts, asr = [settings[k] for k in ("REMOTE_BLENDER_BIN","TTS_BASE_URL","ASR_BASE_URL")]
+    required = (root,py,ff,probe) if short else (root,py,blender,ff,probe)
+    need(host and not host.startswith("-") and all(x.startswith("/") and ".." not in Path(x).parts for x in required), "远端参数须为绝对路径")
     q = shlex.quote
     base = root.rstrip("/") + "/projects/" + slug
     ssh = ["ssh","-oBatchMode=yes","-oConnectTimeout=6",host]
@@ -202,8 +279,11 @@ def main(args):
             finally:
                 holder.stdin.close()
 
-    action, items = args.action,args.items
     if action == "preflight":
+        if short:
+            call(f"set -e; df -h {q(root)}; {q(py)} -c 'import PIL,numpy; print(PIL.__version__,numpy.__version__)'; "
+                 f"{q(ff)} -version; {q(probe)} -version; test -f ~/Library/Fonts/NotoSansSC-Bold.otf && test -f ~/Library/Fonts/LxgwWenKai-Regular.ttf")
+            return
         call(f"set -e; df -h {q(root)}; {q(py)} -c 'import PIL, matplotlib,numpy; print(PIL.__version__,matplotlib.__version__,numpy.__version__)'; {q(blender)} -b --factory-startup --python-exit-code 1 --python-expr "+q("import bpy; p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='METAL'; p.get_devices(); assert any(d.type=='METAL' for d in p.devices)") + f"; {q(ff)} -version; {q(probe)} -version; test -f ~/Library/Fonts/NotoSansSC-Bold.otf && test -f ~/Library/Fonts/LxgwWenKai-Regular.ttf")
         for url in (tts,asr):
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url.rstrip("/")+"/openapi.json",timeout=5) as r:
@@ -256,7 +336,8 @@ def main(args):
                 print("已核验",path,sha)
     elif action=="run":
         need(items and items[0] in STAGES and (items[0]!="assets" or items[1:]==["video"]), "阶段不允许")
-        cmd=shlex.join(["env","PYTHONDONTWRITEBYTECODE=1","BLENDER_BIN="+blender,"FFMPEG_BIN="+ff,"FFPROBE_BIN="+probe,py,"-u","runtime/skills/scenic/scripts/scenic.py",*items])
+        options = [] if short else ["BLENDER_BIN="+blender]
+        cmd=shlex.join(["env","PYTHONDONTWRITEBYTECODE=1",*options,"FFMPEG_BIN="+ff,"FFPROBE_BIN="+probe,py,"-u","runtime/skills/scenic/scripts/scenic.py",*items])
         inside("test ! -L scenic.log && (set -o pipefail; "+cmd+" 2>&1 | tee -a scenic.log)")
     elif action=="log":
         inside("test ! -L scenic.log && tail -50 scenic.log")

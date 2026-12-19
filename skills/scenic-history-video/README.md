@@ -1,8 +1,10 @@
-# 景点历史视频引擎 2.0.3
+# 景点历史视频引擎 2.1.4
 
-[SKILL.md](SKILL.md) 管制作顺序、授权和验收。脚本在**一个项目的根目录**运行。只需安装这一份 Skill 并保留随包公共规范。制作节点由本机推送必要脚本、公共检查器和明确列出的项目文件。历史项目、私有素材、账号凭据和外部库均未随引擎分发。
+[SKILL.md](SKILL.md) 管制作顺序、授权和验收。脚本在**一个项目的根目录**运行。只需安装这一份 Skill 并保留同级公共规范。制作节点由本机推送必要脚本、公共检查器和明确列出的项目文件。历史项目、私有素材、账号凭据和外部库均未随引擎分发。
 
 ## 选择当前阶段
+
+古建完整制作共用一次考证，默认交付正片、独立无口播老照片短片、公众号贴图。正片终审后贴图照常处理，短片独立终审，两套封面和文案互不覆盖。单项任务只走对应步骤，旧片可直接补短片。按[专册](references/archival-video.md)在独立短名目录操作，短片配置见 [archival.json](examples/archival.json)。
 
 新片一审后先按[Step 1.5 创作策划](references/step1-5-creative.md)选择叙事方向，再写口播。策划是主会话与用户的创作决定，记录在项目决策表，不是引擎 `plan` 命令或新的签名类型。选图和建模前及样张阶段按[对象核验](references/step3-assets-and-maps.md#对象核验)对照原件。
 
@@ -15,6 +17,7 @@
 | 样张、分段与总装 | [plan / render / master](references/step4-5-render-and-master.md) | 依赖、插片、逐章确认、补镜、混音、水印与复检 |
 | 本机封面 | [cover](references/step6-cover-and-publish.md) | A–H、底图、避让框、缩略图和逐版留存 |
 | 跨机 | [remote](references/opt-remote-compute.md) | 工具与服务预检、显式文件传输、日志及恢复 |
+| 独立老照片短片 | [archival import / plan / samples / render / master / final / cover / publish](references/archival-video.md) | 一次考证，独立选片、运镜和器乐时间轴、审查与双版、真实照片封面和本地文案 |
 | 品牌与老照 | [公众号本地衔接](references/wechat-photos.md) | 账号、字体、精灵、素材库、首帧出场表和原脚本 |
 
 在工作区运行原 `scripts/init_project.py`。新片在其目录另放 [scenic.json](examples/scenic.json)、[tts/tts_script.json](examples/tts_script.json)，需要定制时放 [custom.py](examples/custom.py)。通用配置只引用本片文件。不要把示例虚构几何、题名、配音类别或调音参数当作真实项目批准结果。项目输入受信任时才执行定制代码。
@@ -33,6 +36,10 @@
 
 | scope | 角色 | 送审范围 |
 | --- | --- | --- |
+| archival-vN-music | 用户 | 本版短片唯一的纯器乐配置和授权证明 |
+| archival-vN-samples、archival-vN-C01 等 | 两者 | 本版输入、前序决定、当前首中末或分段文件和机检摘要 |
+| archival-vN-final | 独审 | 本版 delivery.json 绑定的双版、声画质检、输入和甜区样帧 |
+| archival-vN-title、archival-vN-cover、archival-vN-proof | 用户 | 短片三层标题、封面方案、实际成图与手机缩略图 |
 | script | 独审 | 冻结口播原稿与 tts_script.json |
 | voice | 用户 | 实际试听的 WAV、SRT 和语音清单 |
 | visual-镜号 | 两者 | 三维输入签名、QC 拼图与首中尾 PNG |
@@ -78,7 +85,31 @@ scenic_run remote pull output/test/v1/qc.json output/test/v1/render-manifest.jso
 
 生成式配音每次可能不同。若字级切点不足 0.9 秒，按对齐报告改短句分行或语速。若短片动态范围超限，检查 `loudnorm.json` 和原机检报告，试听调整 `voice_gain` 后同步配置，运行 `plan --revise`，重做提示涉及的章节，递增版本重验。示例第二句降低 4.5 dB 仅适用于演示。失败目录保留，不覆盖同版重试。
 
+## 独立短片的隔离回归
+
+仅在已配置渲染节点新建空的 `scenic-demo-*` 测试目录，用已同步的脚本绝对路径运行。几何测试图和合成信号完全在节点生成，无服务调用、原件或真实曲目。仅向 `output/test/` 写视频和审片结果。生产操作按专册逐关送审，测试片不能签发终审。回传测试配置、测试净图和台账到本机同名隔离目录，可用 archival cover 和 archival publish 验证手机缩略图与本地草稿。
+
+```bash
+python3 -B "$skill/examples/archival_demo.py"
+scenic_run() { python3 -B "$skill/scripts/scenic.py" "$@"; }
+scenic_run archival plan
+scenic_run archival samples
+scenic_run archival render --chunk C01 --domcheck
+scenic_run archival render --chunk C02 --domcheck
+scenic_run archival master
+```
+
 ## 版本与复验
+
+2.1.4 短片许可按用途保留商业和短视频限定。另授原文须在同一对象上明确覆盖各层禁令，制作、封面和净图推送共用检查。
+
+2.1.3 短片制作、封面和净图推送按原文核对实际用途。另授范围只能取摘录明确授予的权限，复杂或相互矛盾的条款须人工核实。
+
+2.1.2 按用途核对限制与另授范围，合并新旧台账的原件级标记，短片推送逐张校验净图并在整批通过后才连接节点。
+
+2.1.1 修复发布稿并发合并、古地图进出叠化、冲突许可校验、双焦点拉远与署名保留、共同出处去重、日期分组和独立远端预检。短片旧版请按新版本重新送审。
+
+2.1.0 加入短片独立入口和证据范围。保留 2.0.3 正片渲染核心与源文件摘要，避免在制正片因升级失效。2.0.3 以前的移交流程见上文。
 
 | 位置 | 实测工具 |
 | --- | --- |

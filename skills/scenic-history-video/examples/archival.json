@@ -1,0 +1,37 @@
+{
+  "city": "北京",
+  "thread": "先看车头后面的箭楼，再沿护城河寻找同一排箭窗。",
+  "interaction": null,
+  "shots": [
+    {
+      "photo_id": "H16",
+      "path": "assets/train.jpg",
+      "original_id": "3704-022478-0",
+      "place": "朝阳门",
+      "direction": "待核原卡及拍摄方向",
+      "location_evidence": "待核馆藏题签、箭窗和铁路位置",
+      "verified_time": "1939 年 8 月",
+      "date_evidence": "待核拍摄日期原卡",
+      "license_evidence": "待核视频、裁切、公开署名及修改说明",
+      "authentic": false,
+      "video_ok": false,
+      "crop_ok": false,
+      "attribution_ok": false,
+      "credit_mode": "description",
+      "modification": "裁去卡纸边框，视频局部放大",
+      "detail": "车头边缘后方可见的箭窗",
+      "caption": "沿车头边缘看箭窗",
+      "landmark": "朝阳门箭楼",
+      "station": 1,
+      "life": "火车车头",
+      "score": {"稀缺": 5, "清晰": 4, "建筑辨识度": 4, "生活细节": 4, "构图潜力": 5},
+      "subject": [0.62, 0.34, 0.69, 0.54],
+      "focus": [0.74, 0.29],
+      "end_focus": [0.45, 0.61],
+      "view_height": 1060,
+      "from_height": 0.605,
+      "to_height": 0.94,
+      "move": "reveal"
+    }
+  ]
+}

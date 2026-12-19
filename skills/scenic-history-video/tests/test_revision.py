@@ -67,6 +67,30 @@ class Revision(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"重叠"):
             voice.captions(seg,"得胜门翩翩如此",words,2.8,readings)
 
+    def test_zero_width_align_item(self):
+        # 80ms 帧量化下短促音节可能出现 start == end，单调不重叠时应允许通过。
+        seg=dict(display_text="开一座。八十二。",subtitle_lines=["开一座。","八十二。"])
+        base=[
+            dict(text="开",start_time=0.0,end_time=0.96),
+            dict(text="一",start_time=0.96,end_time=0.96),
+            dict(text="座",start_time=0.96,end_time=1.20),
+            dict(text="八",start_time=1.20,end_time=1.44),
+            dict(text="十",start_time=1.44,end_time=1.44),
+            dict(text="二",start_time=1.44,end_time=2.40),
+        ]
+        subs=voice.captions(seg,"开一座八十二",base,2.40,{})
+        self.assertEqual([(s["start"],s["end"]) for s in subs],[(0,1.2),(1.2,2.4)])
+        # 倒序 (start > end)、重叠 (last_end > start)、越界 (end > duration + .1) 仍必须拦截。
+        bad_order=[dict(x) for x in base]
+        bad_order[1].update(start_time=1.04,end_time=0.96)
+        bad_overlap=[dict(x) for x in base]
+        bad_overlap[1].update(start_time=0.88,end_time=0.96)
+        bad_bounds=[dict(x) for x in base]
+        bad_bounds[-1].update(end_time=2.56)
+        for bad in (bad_order,bad_overlap,bad_bounds):
+            with self.assertRaisesRegex(ValueError,"重叠|倒序|越界"):
+                voice.captions(seg,"开一座八十二",bad,2.40,{})
+
     def test_voice_recovery(self):
         def synth(env,ref,transcript,text,path,temperature):
             with wave.open(str(path),"wb") as f:

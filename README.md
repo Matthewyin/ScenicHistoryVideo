@@ -8,8 +8,10 @@
 
 新片在史实一审后进入 [Step 1.5 创作策划](skills/scenic-history-video/references/step1-5-creative.md)。先挖掘文化素材、查找往期作品，比较三种讲法和开场。用户选定方向后再写完整口播，选图、建模和审片时对照原件核验。
 
+[集体记忆与评论互动](skills/scenic-history-video/references/audience-memory.md)把老照片辨认、民间说法与亲历问题融入故事。发布稿按平台附置顶评论草稿，真实反馈经核验后可用于下期选题。公众号老照片贴图仍只列画面内容和拍摄时间。
+
 - **史实与配音锁轴先行**：写稿前完成两层史实检索、OSM 建筑本体 WGS84 坐标球面/象限核验、本地公版库排雷及 Wikimedia Commons 免验证 API 图源验活；支持“执笔 ≠ 一审 ≠ 二审”跨底层模型厂商（Provider 家族）盲审与 `SHA-256` 防篡改闭环。
-- **渐进式按需加载架构**：主入口 `SKILL.md` 仅承担全局甜区契约与状态机路由；11 份阶段/可选分册（含零成本 Blender `Cycles + Freestyle` 工笔 3D 历史演变沙盘、双地图三层 LOD 语义缩放、Citywalk 双猫 5 层 Z 序、远端算力分离）按触发条件懒加载。
+- **渐进式按需加载架构**：主入口 `SKILL.md` 仅承担全局甜区契约与状态机路由；12 份阶段/可选分册（含零成本 Blender `Cycles + Freestyle` 工笔 3D 历史演变沙盘、双地图三层 LOD 语义缩放、Citywalk 双猫 5 层 Z 序、远端算力分离）按触发条件懒加载。
 - **按口播章节分段拍板与无损总装**：按自然章节切分左闭右开 `[f_start, f_end)` 帧区间，逐段过机检与人工确认后再进入下一段；终局 `-c:v copy` 秒级无损流拷贝拼接 + 整轨两遍线性 `loudnorm`（`-14.0 LUFS`，`LRA 3.5–7.0 LU`），局部返修无需重渲全片。
 - **内置制作与校验脚本**：覆盖目录初始化、坐标/图源 API 验活、单行短字幕与三层标题精确字数/禁词拦截、成片 `ffprobe / ebur128 / blackdetect` 机检与全宽甜区参考线抽帧。
 
@@ -49,6 +51,7 @@ ScenicHistoryVideo/
         │   ├── orchestration-and-audit.md           # 跨 Provider 异构选型人工审批、SHA-256 防篡改与表 A–D 盲审清单
         │   ├── step1-research.md                    # 两层检索、公版库排雷、6 类高发史实坑与古图题签双向反校
         │   ├── step1-5-creative.md                  # 选题策划、文化素材、往期联动和开场方案
+        │   ├── audience-memory.md                   # 集体记忆、老照片辨认、自然互动与评论复盘
         │   ├── step2-script-and-tts.md              # A/B/C 口播骨架、首屏 0–3s 声画绑定与分段 TTS 锁轴
         │   ├── step3-assets-and-maps.md             # 双路并行微 DAG、照片净边/人脸车牌打码与双地图三层 LOD
         │   ├── step4-5-render-and-master.md         # 五大排版铁律、分段逐段拍板、-c:v copy 无损总装与混音水印

@@ -1,6 +1,6 @@
 ---
 name: scenic-history-video
-description: 策划和制作景点历史、古建与人文地理科普短视频。适用于按地名或白塔、城门系列做一期，挖掘文化素材、联动往期、比较叙事方案和开场，撰写口播、核验历史画面，或完成配音、地图、三维沙盘、分段渲染、封面发布稿与公众号老照片贴图草稿。
+description: 策划和制作景点历史、古建与人文地理科普短视频。适用于按地名或白塔、城门系列做一期，挖掘文化与集体记忆、设计老照片互动、联动往期、从评论中挖掘新选题、比较叙事方案和开场，撰写口播、核验历史画面，或完成配音、地图、三维沙盘、分段渲染、封面发布稿与公众号老照片贴图草稿。
 ---
 
 # 景点历史科普视频全链路（Scenic History Video）
@@ -9,7 +9,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 
 > **新片顺序**：史实一审 → 创作策划与用户选向 → 口播二审 → 配音锁轴 → 分镜与样张核真 → 按章节分段渲染、独立审核与用户逐段确认 → 全部通过后无损流拷贝总装。
 
-只给地名（如「来吧，朝阳门」）也按新片流程启动。按 Phase 0 确认缺少的立项信息，主动找故事和往期，不要求用户先写大纲。只要策划时交付到 Step 1.5 为止，明确标出未经一审的初步判断。单项咨询、指定稿件润色、已定稿续制或成片贴图只走相关环节，不重开选题。
+只给地名（如「来吧，朝阳门」）也按新片流程启动。按 Phase 0 确认缺少的立项信息，主动找故事和往期，不要求用户先写大纲。只要策划时交付到 Step 1.5 为止，明确标出未经一审的初步判断。单项咨询、指定稿件润色、评论复盘、已定稿续制或成片贴图只走相关环节，不重开选题。
 
 ### 2.0.3 可执行入口
 
@@ -58,6 +58,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 | **所有子 Agent / 跨 Provider 盲审派发与验收** | [references/orchestration-and-audit.md](./references/orchestration-and-audit.md) | `shasum -a 256` + 各阶段校验脚本 |
 | **Step 1 史实考证、公版库检索与坐标图文反校** | [references/step1-research.md](./references/step1-research.md) | [scripts/check_coords_and_commons.py](./scripts/check_coords_and_commons.py)  · `assets search` |
 | **Step 1 调研文化与往期、Step 1.5 选择创作方向** | [references/step1-5-creative.md](./references/step1-5-creative.md) | 主会话整理 `research/创作策划-v1.md`，决定记入 `DECISIONS.md` |
+| **新片互动设计、老照片辨认、民谚对照、置顶草稿或评论复盘** | [集体记忆与评论互动](./references/audience-memory.md) | Step 1–2 随选向设计，Step 3–5 核验画面，Step 6 拟追问。有真实反馈时再复盘 |
 | **Step 2 口播写稿、首屏钩子绑定与分段 TTS** | [references/step2-script-and-tts.md](./references/step2-script-and-tts.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py)  · `voice` |
 | **Step 3 双路并行、素材净边打码与双地图 LOD** | [references/step3-assets-and-maps.md](./references/step3-assets-and-maps.md) | `assets prepare · assets video · maps` |
 | *└─ 按需：含已毁/剧变古建演变或结构沙盘* | [references/opt-3d-sandbox.md](./references/opt-3d-sandbox.md) | `sandbox` |
@@ -78,14 +79,14 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 ### Step 1：历史考证、素材快筛与独立一审（读取 `step1-research.md` + `orchestration-and-audit.md`）
 - **执行**：并行推进 **T1**（查一级文保批文逐字原名、区分现行/历史门牌、摸清近 2 年开放现状、锁定绑定 OSM 建筑本体的 WGS84 坐标并跑 `check_coords_and_commons.py coords`）与 **T2**（扫 `PD_MATERIALS_ROOT` 剔除 `EXCLUDE / NONCOMMERCIAL / RESTORED` 导出 `research/pd-previews/` RGB 预览，外部缺镜跑 `check_coords_and_commons.py commons` 前置验活，一手古图/原印题签双向反校空间形制）。
 - **产出**：`research/资料笔记.md`（含 `4–12` 条《史实防错红线清单》）+ `research/本地素材盘点与缺镜清单.md` + `research/审核记录-资料阶段.md`。 真老照片按[贴图规范](./references/wechat-photos.md)登记原始出处、拍摄时间、作者和单图转载许可。
-- **门禁**：同步按[策划分册](./references/step1-5-creative.md)查文化原件、往期和易混对象。**经用户人工确认跨 Provider 模型**派发 **T3** 盲审。原稿 `SHA-256` 未变且 T3 三大维度全 `PASS`（新发现错标项由主会话回写 `EXCLUDE.md`）后，进入 Step 1.5。
+- **门禁**：同步按[策划分册](./references/step1-5-creative.md)查文化原件、往期和易混对象。按[互动分册](./references/audience-memory.md)找 3–5 条生活记忆，核对老照片细节、民间异文和可用的往期留言线索。**经用户人工确认跨 Provider 模型**派发 **T3** 盲审。原稿 `SHA-256` 未变且 T3 三大维度全 `PASS`（新发现错标项由主会话回写 `EXCLUDE.md`）后，进入 Step 1.5。
 
 ### Step 1.5：创作策划与选向
-- 按[创作策划](./references/step1-5-creative.md)提交最有价值的 10 个知识点、3 条不同叙事路线与对应的 3 个首屏开场、推荐理由、特色素材与往期联动、建议舍弃项。证据不足时说明缺口，不凑数。
+- 按[创作策划](./references/step1-5-creative.md)提交最有价值的 10 个知识点、3 条不同叙事路线与对应的 3 个首屏开场、推荐理由、特色素材与往期联动、建议舍弃项。每条路线说明观众可以补充什么，随选向优先留 1–2 处自然互动，不适合时说明理由并省略。证据不足时说明缺口，不凑数。
 - 新片在此等用户选择，未确定方向不写完整口播、不启动 TTS。已明确指定方向或授权代选的，按原指令执行并留据，不重复询问。选向不代替后续任何审批。
 
 ### Step 2：口播共创、独立史实二审与分段 TTS 锁轴（读取 `step2-script-and-tts.md` + `orchestration-and-audit.md`）
-- **执行**：沿选定主问题选用 A/B/C 骨架写 `口播稿-v1.md`。首句与 `【首屏 0–3s 画面】` 共同引出悬念，按分册绑定四类画面之一。以行动和证据推进，回收主问题，给插片和往期留出时长。多景点模式 B 用客观标尺，漫步段用路过场景切入，严守双端出行琐事与廉价惊叹词禁令，跑 `check_subtitles_and_copy.py copy --require-hook-screen` 自检。
+- **执行**：沿选定主问题选用 A/B/C 骨架写 `口播稿-v1.md`。首句与 `【首屏 0–3s 画面】` 共同引出悬念，按分册绑定四类画面之一。以行动和证据推进，回收主问题，给插片和往期留出时长。用本期场景引出亲历，先讲清史实，再请观众补充个人记忆，不把互动全压到片尾。多景点模式 B 用客观标尺，漫步段用路过场景切入，严守双端出行琐事与廉价惊叹词禁令，跑 `check_subtitles_and_copy.py copy --require-hook-screen` 自检。
 - **二审门禁（送 TTS 前硬阻断）**：同时剔除执笔与一审两个 Provider 家族，**经用户人工确认二审模型**派发盲审产出 `research/审核记录-口播阶段.md`；拿到 `PASS` 后正式冻结 `口播稿-v1.md`（**冻结后严禁改正文**）。
 - **TTS 锁轴门禁**：剥离编导标记，按 `30–65` 字分段合成 `tts/segments/seg_XX.wav`（常规 `1.1x`、`climax` 降回 `0.95x–1.0x` 插气口），调用 `ForcedAligner` 二次拆短为单行 `≤ 16` 字（含标点）、`≥ 0.9s` 的 `.srt` 并跑通 `check_subtitles_and_copy.py subtitles`；**经用户试听确认母带与节奏**后冻结 `tts/manifest.json`。
 
@@ -109,4 +110,5 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 ### Step 6：三层标题、`3:4` 封面与发布文案包（读取 `step6-cover-and-publish.md`）
 - **门禁 1（先拍板标题）**：产出互补不重复的三层标题（封面主标 `8–12` 字单点信号色切词 / 视频号 `≤ 16` 字 / 小红书 `≤ 20` 字），跑 `check_subtitles_and_copy.py copy` 实核字数与禁词，交用户拍板锁定封面主标。
 - **门禁 2（确认风格再出 `3:4` 封面）**：按“已定主标钩子 × 现有最佳素材”从 `A–H` 母版池推荐 `1` 主推 + `2` 备选供用户确认；A–H 主标统一以本机优设标题黑（`YouSheBiaoTiHei`）合成（AI 底图必留 `*-raw.png`、现代实景人脸车牌打码、手书碑刻裁 `3–5` 行像素级嵌回），通过 `240–320px` 双列缩略可读性目检。
-- **最终交付**：汇总含 Step 1 核实官方门牌地址且过禁词脚本的小红书正文包、`3:4` 封面、三层标题、水印版/无水印母版与 `.srt` 可点击路径清单。 在项目根 `发布稿.md` 保留已生成的贴图标题和文案，补齐其他平台内容。附老照片目录、数量和草稿核验状态。
+- **最终交付**：汇总含 Step 1 核实官方门牌地址且过禁词脚本的小红书正文包、`3:4` 封面、三层标题、水印版/无水印母版与 `.srt` 可点击路径清单。 在项目根 `发布稿.md` 保留已生成的贴图标题和文案，补齐其他平台内容及分平台置顶评论草稿，互动只写在贴图标记外。附老照片目录、数量和草稿核验状态。
+- **按需复盘**。有已授权的评论或数据时，按[互动分册](./references/audience-memory.md)评估参与情况，筛选待核线索带回下期 Step 1。未获授权不代发、不置顶。

@@ -268,7 +268,7 @@ def captions(seg, text, items, duration, readings):
     last_end=0.0
     for item in items:
         start, end = float(item["start_time"]), float(item["end_time"])
-        need(last_end <= start < end <= duration + .1, "对齐项重叠、倒序或越界，请重新对齐")
+        need(last_end <= start <= end <= duration + .1, "对齐项重叠、倒序或越界，请重新对齐")
         last_end=end
         times[len(seq)] = start
         seq += norm(item["text"])

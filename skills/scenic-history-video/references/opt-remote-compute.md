@@ -1,6 +1,6 @@
 # 可选模块：远端算力分工、增量同步与并发保护（Step 2–5）
 
-[独立老照片短片](archival-video.md)使用同级 -archival 目录，remote run archival 只开放 plan、samples、render、master。短片 remote preflight 只检查制作所需的算力、字体、Python 图像依赖和音视频工具，不连接语音或 Blender。推送前检查短片独立目录和文件清单，拉回只接受当前版本的短片审看及交付路径，单曲使用 archival-vN-music 决定，短片终审、封面与草稿留本机。
+[独立老照片短片](archival-video.md)在同级 -archival 目录执行 archival run。只在核准选片后同步脱敏选片证据与已核验素材，限一首合规纯器乐。节点只开放 archival plan、batch、samples、render、master，预检不访问语音和 Blender。只回传本版文件，封面确认和文案留本机。下文有关独审、配乐、样张和逐段确认的步骤只用于正片。
 
 > **加载条件**：当工作区 `.env` 或 `AGENTS.md` 配置了 `REMOTE_COMPUTE_SSH` 远端算力与常驻语音节点时加载。所有连接地址、工作根目录与工具路径一律从工作区 `.env` / `AGENTS.md` 读取，**严禁将私有 IP、账号或个人挂载盘符写进技能文件，严禁向远端拷贝云端 API Key（如 `OPENAI_API_KEY`）或外置公版素材总库**。
 

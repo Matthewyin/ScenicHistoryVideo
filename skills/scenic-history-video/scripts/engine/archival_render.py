@@ -1,4 +1,4 @@
-"""独立短片的逐帧取景、分段审看、连续配乐和终审。"""
+"""独立短片的逐帧取景、分段缓存、连续配乐和机检。"""
 import math
 import json
 from pathlib import Path
@@ -8,7 +8,7 @@ import sys
 import tempfile
 import wave
 from PIL import Image, ImageOps
-from .archival import gate, interaction, present
+from .archival import selected, interaction, present
 from .common import FF, SCRIPTS, digest, ff, font, key, local, need, read, record, save
 from .render import ENCODE, RGB, label, smooth
 from .master import mix
@@ -142,14 +142,18 @@ def frames(plan, start, end, samples):
 def soundtrack(plan, folder):
     need(len(plan["music"]) == 1, "须选定一条已核验纯器乐配乐")
     music = plan["music"][0]
-    src = local(music["file"])
-    need(src.parts[0] == "bgm" and music["sha256"] == digest(src) and music.get("instrumental") is True
+    path = Path(music["file"])
+    if path.is_symlink():
+        from .remote import music_source
+        src = music_source(path)
+    else:
+        src = local(path)
+    need(path.parts[0] == "bgm" and music["sha256"] == digest(src) and music.get("instrumental") is True
          and music.get("no_content_id") is True and music.get("license_checked") is True
          and present(music.get("evidence")), "配乐许可、纯器乐或文件摘要未核准")
     first = music.get("offset", 0)
     n = plan["total_frames"]
     need(type(first) is int and first >= 0 and music.get("start", 0) == 0 and music.get("end", n) == n, "配乐区间错误")
-    evidence = gate(plan, "music", music, ("user",))
     path = local(folder/"reference.wav")
     if not path.exists():
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
@@ -160,7 +164,7 @@ def soundtrack(plan, folder):
             with wave.open(str(target)) as audio:
                 need(audio.getnframes() == n*1600, "配乐长度不足，不循环填充")
             target.rename(path)
-    return dict(track=record(path), review=evidence)
+    return dict(track=record(path), source=music["sha256"])
 
 
 def verify(entries):
@@ -253,14 +257,14 @@ def master(plan, root, chunks, evidence):
     files = [clean, wm, folder/"qc.json", folder/"inputs.json", folder/"loudnorm.json", folder/"watermark.png"]
     files += sorted((folder/"sweetspot").glob("*.jpg"))
     save(folder/"delivery.json", dict(signature=key(plan), evidence=key(evidence), files=[record(f) for f in files],
-                                        state="test" if plan["test"] else "pending_review"))
-    print("双版待独立终审", folder)
+                                        state="test" if plan["test"] else "awaiting_cover"))
+    print("双版机检完成", folder)
 
 
-def final(plan):
+def verify_delivery(plan):
     folder = output(plan)
     result = read(local(folder/"delivery.json"))
-    need(result["signature"] == key(plan) and result["state"] == ("test" if plan["test"] else "pending_review"), "非本版交付清单")
+    need(result["signature"] == key(plan) and result["state"] == ("test" if plan["test"] else "awaiting_cover"), "非本版交付清单")
     verify(result["files"])
     inputs = read(local(folder/"inputs.json"))
     qc_result = read(local(folder/"qc.json"))
@@ -274,8 +278,9 @@ def final(plan):
     need(required == {Path(f["path"]) for f in result["files"]} and all(folder/(base+t) in required for t in (".mp4","-水印版.mp4")),
          "缺少本版双版、机检或抽帧")
     need(qc_result["passed"] is True and inputs["plan"] == plan and result["evidence"] == key(inputs["evidence"]), "终检或输入不一致")
-    need(not plan["test"], "测试片无生产终审")
-    return gate(plan, "final", result, ("independent",))
+    need(qc_result["sweetspot_frames"] and not qc_result.get("errors")
+         and read(folder/"loudnorm.json")["second"]["normalization_type"]=="linear", "抽帧或响度机检不完整")
+    return result
 
 
 def segment_key(plan, tools, start, end, track):
@@ -290,7 +295,7 @@ def segment_key(plan, tools, start, end, track):
 
 
 def reuse(root, target, signature):
-    """仅复用已校验的视频字节。新版本重新生成审片路径和决定摘要。"""
+    """仅复用已校验的视频字节。新版本重新生成路径和文件摘要。"""
     previous = root.parent/("v"+str(int(root.name[1:])-1))
     index = local(previous/(target.name+".json"))
     if not index.is_file():
@@ -306,14 +311,14 @@ def reuse(root, target, signature):
     report["main_video"]["file"] = str(target/Path(report["main_video"]["file"]).name)
     report["sweetspot_frames"] = [str(target/"sweetspot"/Path(f).name) for f in report["sweetspot_frames"]]
     save(target/"qc.json",report)
-    print("复用已核验分段，须按新版送审", target)
+    print("复用已核验分段", target)
     return True
 
 
 def produce(plan, args):
-    if args.action == "final":
-        final(plan)
-        print("本版独立终审证据已核对")
+    selected(plan)
+    if args.action=="batch" and (output(plan)/"delivery.json").exists():
+        verify_delivery(plan)
         return
     root = local(("output/test" if plan["test"] else "render")+"/archival-work/"+plan["version"])
     root.mkdir(parents=True, exist_ok=True)
@@ -331,7 +336,7 @@ def produce(plan, args):
     audio = soundtrack(plan, root)
     data = dict(plan=plan, tools=tools, audio=audio)
     if frozen.exists():
-        need(data == read(frozen), "配乐或决定已变更")
+        need(data == read(frozen), "配乐已变更")
     else:
         save(frozen, data)
     evidence = {"inputs":key(data)}
@@ -348,7 +353,7 @@ def produce(plan, args):
         entry = local(root/(stage+".json"))
         signature = segment_key(plan, tools, start, end, audio["track"])
         if not entry.exists():
-            need(args.action == ("render" if i else "samples") and (not i or args.chunk == i), "先完成 " + stage)
+            need(args.action == "batch" or args.action == ("render" if i else "samples") and (not i or args.chunk == i), "先完成 " + stage)
             need(not target.exists(), "该阶段写入曾中断，保留现场并递增版本")
             if not i or not reuse(root, target, signature):
                 render(plan, target, start, end, not i)
@@ -356,14 +361,14 @@ def produce(plan, args):
         index = read(entry)
         refs = index["files"]
         need(index["signature"] == signature and refs and refs == [record(local(p)) for p in sorted(target.rglob("*")) if p.is_file()],
-             "分段依赖或送审文件已变更")
+             "分段依赖或文件已变更")
         names = {Path(r["path"]).name for r in refs}
         need("board.jpg" in names and (not i or {"qc.json",f"chunk_{i:02}_video.mp4",f"chunk_{i:02}_preview.mp4"} <= names),
              "审片文件不全")
         if args.action == "samples" or (args.action == "render" and args.chunk == i):
-            print("本次审看目录", target, "送审摘要", key([plan["slug"],f"archival-{plan['version']}-{stage}",[evidence, refs]]))
+            print("缓存目录", target)
             return
-        evidence[stage] = dict(files=refs, review=gate(plan, stage, [evidence, refs]))
+        evidence[stage] = dict(files=refs)
         if i:
             chunks.append(target)
     master(plan, root, chunks, evidence)

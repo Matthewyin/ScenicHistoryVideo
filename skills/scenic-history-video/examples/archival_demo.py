@@ -31,7 +31,7 @@ def demo():
             chord = np.sin(2*np.pi*220*t)+.33*np.sin(2*np.pi*330*t)
             out.writeframes((np.column_stack([a*chord, .92*a*chord])*32767).astype("<i2").tobytes())
     write("scenic.json", dict(slug=slug,fixture=True,archival_version="v1",brand=dict(account="短片测试"),
-          bgm=[dict(file=music,sha256=sha(music),instrumental=True,license_checked=True,no_content_id=True,evidence="隔离合成信号")]))
+          bgm=[dict(file=music,sha256=sha(music),instrumental=True,license_checked=True,no_content_id=True,commercial_video_ok=True,attribution_required=False,evidence="隔离合成信号")]))
     write("design-tokens.json",dict(canvas=dict(width=1080,height=1920,fps=30),
           colors=dict(background="#254F60",subtitle="#F2F7F8",outline="#142D38")))
     items, shots = [], []
@@ -68,7 +68,7 @@ def demo():
                      caption="几何取景演示",move=move,focus=[.5,.5],subject=[.31,.27,.69,.73],
                      transition="fade" if i in (2,5,7) else "cut",match_evidence="测试图同心",
                      score=dict(稀缺=2,清晰=5,建筑辨识度=4,生活细节=0,构图潜力=5)))
-    shots[0].update(place="朝阳门", detail="车头与楼檐", caption="车头与箭楼的取景示意",
+    shots[0].update(cover_ok=True, place="朝阳门", detail="车头与楼檐", caption="车头与箭楼的取景示意",
                     subject=[.62,.34,.69,.54], focus=[.74,.29], end_focus=[.45,.61],
                     move="reveal", from_height=.605, to_height=.94, view_height=1060)
     # 仅在测试片插入明显的单色定位图，便于解码核对两侧淡入淡出及段间接缝。

@@ -10,7 +10,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"scripts"))
 from engine import archival as a, archival_render as r, archival_publish as pub, remote
-from engine.common import digest, key, read, save
+from engine.common import digest, key, read, save, record
 
 
 class Archival(unittest.TestCase):
@@ -179,16 +179,232 @@ class Archival(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.master(plan,Path("."),[],{})
 
+    def production_case(self):
+        cfg = dict(slug=Path.cwd().name, archival_version="v1")
+        save("scenic.json", cfg)
+        return cfg
+
     def test_old_approval(self):
-        plan=dict(test=False,version="v2")
-        save("reviews/archival-v1-C01-user.json",{"decision":"拒绝"})
-        with self.assertRaisesRegex(ValueError,"archival-v2-C01-user"):
-            a.gate(plan,"C01",{},("user",))
-        save("reviews/archival-v2-C01-user.json",{"scope":"archival-v1-C01","decision":"拒绝"})
+        cfg = self.production_case()
+        for scope in ("archival-v1-music","archival-v1-samples","archival-v1-C01","archival-v1-proof","C01"):
+            save(f"reviews/{scope}-user.json",dict(scope=scope))
+        with patch.object(remote,"env",lambda names:{n:"/offline" for n in names}), patch.object(remote,"subprocess") as ssh:
+            for action,items in (("push",["scenic.json"]),("push",["assets/p0.png"]),("run",["archival","batch"])):
+                with self.assertRaisesRegex(ValueError,"archival-selection"):
+                    remote.main(SimpleNamespace(action=action,items=items))
+            ssh.run.assert_not_called()
+            ssh.Popen.assert_not_called()
+        for action in ("samples","render","master","batch","run","cover","publish","final"):
+            with self.assertRaisesRegex(ValueError,"archival-selection"):
+                a.main(SimpleNamespace(action=action))
+        save("reviews/archival-selection-user.json",dict(scope="archival-v1-C01"))
         with self.assertRaisesRegex(ValueError,"过期"):
-            a.gate(plan,"C01",{},("user",))
-        with self.assertRaisesRegex(ValueError,"music"):
-            a.gate(plan,"music",{},("user",))
+            a.selected(a.build(cfg))
+        self.assertFalse(Path("render").exists())
+
+    def test_bound_selection(self):
+        self.production_case()
+        first = a.selection(a.build())
+        self.rows[0]["focus"] = [.2,.2]
+        self.write()
+        self.assertEqual(a.selection(a.build()),first)
+        self.rows.reverse()
+        self.write()
+        self.assertNotEqual(a.selection(a.build()),first)
+        self.rows.reverse()
+        path = Path(self.rows[0]["path"])
+        Image.new("RGB",(120,100),"red").save(path)
+        self.items[0]["sha256"]=digest(path)
+        self.write()
+        self.assertNotEqual(a.selection(a.build()),first)
+        with patch.object(a,"approval",side_effect=ValueError("选片过期")) as check:
+            with self.assertRaisesRegex(ValueError,"选片过期"):
+                a.main(SimpleNamespace(action="run"))
+            self.assertEqual(check.call_args.args,("archival-selection",a.selection(a.build()),("user",)))
+
+    def song(self):
+        import wave
+        path=Path("bgm/signal.wav")
+        path.parent.mkdir()
+        with wave.open(str(path),"wb") as wav:
+            wav.setparams((1,2,8000,0,"NONE",""))
+            wav.writeframes(b"\x01\x00"*8000*52)
+        return dict(file=str(path),sha256=digest(path),instrumental=True,license_checked=True,no_content_id=True,
+                    commercial_video_ok=True,attribution_required=False,evidence="隔离合成信号")
+
+    def test_music_selection_and_rights(self):
+        song=self.song()
+        invalid=[dict(song,**change) for change in (dict(license_checked=False),dict(offset=120),
+                 dict(no_content_id=False),dict(sha256="0"*64),dict(commercial_video_ok=False),
+                 dict(instrumental=False),dict(attribution_required=True),dict(evidence="禁止商用"),
+                 dict(restrictions="不得使用"),dict(license="禁止用于商业视频"),dict(content_id=True))]
+        plan=dict(a.build(),music=invalid)
+        with self.assertRaisesRegex(ValueError,"没有合规"):
+            a.choose_music(plan)
+        plan["music"] = invalid+[song]
+        a.choose_music(plan)
+        self.assertEqual(plan["music"],[song])
+        plan["music"][0]["attribution"]="隔离曲名与作者"
+        self.assertIn("隔离曲名与作者",pub.copy_text(plan,self.spec))
+
+    def test_remote_cached_music(self):
+        cfg = self.production_case()
+        second = self.song()
+        first = dict(second,file="bgm/previous.wav")
+        cfg["bgm"] = [first, second]
+        save("scenic.json",cfg)
+        local_plan = a.build()
+        a.choose_music(local_plan)
+        self.assertEqual(local_plan["music"],[second])
+        expected = key(local_plan)
+        args = SimpleNamespace(action="run",items=["archival","batch"])
+        with patch.object(a,"approval",return_value={}), patch.object(remote,"env",lambda names:dict.fromkeys(names,"/offline")), \
+             patch.object(remote,"subprocess") as transport:
+            transport.run.return_value = SimpleNamespace(returncode=0)
+            remote.main(args)
+            self.assertIn("SCENIC_ARCHIVAL_INPUT="+expected,transport.run.call_args.args[0][-1])
+        Path(first["file"]).write_bytes(Path(second["file"]).read_bytes())
+        with patch.object(a,"approval",return_value={}),patch.dict(os.environ,{"SCENIC_ARCHIVAL_INPUT":expected}), \
+             patch.object(r,"produce") as produce,patch.object(a,"check_metadata",wraps=a.check_metadata) as checked:
+            a.main(SimpleNamespace(action="batch"))
+            self.assertEqual(produce.call_args.args[0],local_plan)
+            self.assertEqual([str(c.args[0]) for c in checked.call_args_list if c.args[0].suffix==".wav"],[second["file"]])
+        with patch.object(a,"approval",return_value={}),patch.object(remote,"env",lambda names:dict.fromkeys(names,"/offline")), \
+             patch.object(remote,"subprocess") as transport:
+            args.archival_input = expected
+            transport.run.return_value = SimpleNamespace(returncode=0)
+            remote.main(args)
+            self.assertIn("SCENIC_ARCHIVAL_INPUT="+expected,transport.run.call_args.args[0][-1])
+
+    def test_remote_locked_music_failures(self):
+        second = self.song()
+        first = dict(second,file="bgm/previous.wav")
+        save("scenic.json",dict(self.cfg,bgm=[first,second]))
+        plan = a.build()
+        plan["music"] = [second]
+        path = Path(second["file"])
+        path.rename(first["file"])
+        def reject(expected, reason):
+            with patch.dict(os.environ,{"SCENIC_ARCHIVAL_INPUT":expected}),patch.object(r,"produce") as produce:
+                with self.assertRaisesRegex(ValueError,reason):
+                    a.main(SimpleNamespace(action="batch"))
+                produce.assert_not_called()
+        reject(key(plan),"文件缺失")
+        path.write_bytes(b"changed")
+        reject(key(plan),"摘要不符")
+        path.write_bytes(Path(first["file"]).read_bytes())
+        reject(key(dict(plan,thread="其他分镜")),"节点输入")
+        save("scenic.json",dict(self.cfg,bgm=[first]))
+        reject(key(plan),"节点输入")
+        for fields, reason in ((dict(license_checked=False),"授权"), (dict(license="禁止用于商业视频"),"许可"),
+                               (dict(no_content_id=False),"Content ID"), (dict(offset=120),"不足长")):
+            changed = dict(second,**fields)
+            save("scenic.json",dict(self.cfg,bgm=[first,changed]))
+            with self.subTest(fields=fields):
+                reject(key(plan),"节点输入")
+                reject(key(dict(plan,music=[changed])),reason)
+
+    def test_frozen_short_batch(self):
+        cfg=self.production_case()
+        song=self.song()
+        cfg["bgm"]=[dict(song,file="bgm/unavailable.wav",no_content_id=False),song]
+        save("scenic.json",cfg)
+        names=["scenic.json","archival.json","assets/manifest.json","design-tokens.json",
+               *(s["path"] for s in self.rows),song["file"]]
+        with patch.object(a,"approval",return_value={}) as selected,patch.object(remote,"approval",side_effect=AssertionError):
+            with remote.push_inputs(names,cfg) as streams:
+                self.assertEqual(selected.call_args.args,("archival-selection",a.selection(a.build()),("user",)))
+                self.assertEqual(set(selected.call_args.kwargs["files"]).intersection(names),set(names))
+                self.assertEqual(streams[song["file"]][1],song["sha256"])
+                self.assertFalse(any("reviews" in name or "voice.py" in name for name in streams))
+            song["no_content_id"]=False
+            save("scenic.json",cfg)
+            with self.assertRaisesRegex(ValueError,"没有合规"):
+                with remote.push_inputs(names,cfg):
+                    self.fail("不合规配乐不应进入传输阶段")
+
+    def test_automatic_sequence_and_cover(self):
+        cfg=self.production_case()
+        cfg["bgm"]=[self.song()]
+        save("scenic.json",cfg)
+        self.rows[0]["cover_ok"]=True
+        self.write()
+        save("archival-copy.json",{})
+        plan=a.build()
+        base=r.output(plan)
+        stages=[]
+        def render(current,target,start,end,samples):
+            stages.append(target.name)
+            target.mkdir()
+            (target/"board.jpg").write_bytes(b"board")
+            if not samples:
+                save(target/"qc.json",dict(passed=True))
+                for suffix in ("video","preview"):
+                    (target/f"chunk_{target.name[1:]}_{suffix}.mp4").write_bytes(b"chunk")
+        def master(current,root,chunks,evidence):
+            self.assertEqual(len(chunks),2)
+            self.assertTrue(all(set(evidence[k])=={"files"} for k in ("samples","C01","C02")))
+            stages.append("master")
+            base.mkdir(parents=True)
+            save(base/"inputs.json",dict(plan=current,evidence=evidence))
+            save(base/"loudnorm.json",dict(second=dict(normalization_type="linear")))
+            (base/"watermark.png").write_bytes(b"wm")
+            (base/"frame.jpg").write_bytes(b"frame")
+            qc=dict(passed=True,sweetspot_frames=[str(base/"frame.jpg")])
+            for field,suffix in (("main_video",""),("watermark_video","-水印版")):
+                video=base/(plan["slug"]+"-老照片-v1"+suffix+".mp4")
+                video.write_bytes(b"clip")
+                qc[field]=dict(file=str(video),nb_frames=current["total_frames"])
+            save(base/"qc.json",qc)
+            save(base/"delivery.json",dict(signature=key(current),state="awaiting_cover",evidence=key(evidence),
+                                           files=[record(path) for path in base.iterdir()]))
+        def command(action):
+            a.main(SimpleNamespace(action=action,project_copy=False))
+        with patch.object(a,"approval",return_value={"selection":{}}) as check, patch.object(a,"env",return_value={"REMOTE_COMPUTE_SSH":""}), \
+             patch.object(r,"soundtrack",return_value=dict(track=record("scenic.json"))), patch.object(r,"render",render), patch.object(r,"master",master):
+            command("run")
+            self.assertEqual(stages,["samples","C01","C02","master"])
+            self.assertTrue(all(call.args==("archival-selection",a.selection(plan),("user",)) for call in check.call_args_list))
+            self.assertFalse(Path("reviews").exists())
+            self.assertFalse((base/"final").exists())
+            cover=Path("cover-image/archival/v1/cover.png")
+            initial=digest(cover)
+            save("reviews/archival-v1-proof-user.json",dict(scope="archival-v1-proof"))
+            for action in ("final","publish"):
+                with self.assertRaisesRegex(ValueError,"archival-v1-cover-image"):
+                    command(action)
+            self.assertFalse(Path("发布稿.md").exists())
+            with patch.object(pub,"approval",return_value={"selection":{}}), self.assertRaisesRegex(ValueError,"分别确认"):
+                command("final")
+            with patch.object(pub,"approval",return_value={"image":{}}) as proof:
+                command("publish")
+                self.assertEqual(proof.call_args.args,("archival-v1-cover-image",dict(selection=a.selection(plan),image=initial),("user",)))
+            self.assertEqual(len(list((base/"final").glob("*.json"))),1)
+            self.assertIn("老照片",Path("发布稿.md").read_text())
+            self.rows[0]["cover_ok"]=False
+            self.rows[1]["cover_ok"]=True
+            self.write()
+            save("archival-copy.json",dict(self.spec,cover_id="1"))
+            command("run")
+            self.assertEqual(stages,["samples","C01","C02","master"])
+            revision=next(cover.parent.glob("revisions/*/cover.png"))
+            self.assertNotEqual(initial,digest(revision))
+            self.assertEqual(initial,digest(cover))
+            with patch.object(pub,"approval",side_effect=ValueError("封面过期")) as proof, self.assertRaisesRegex(ValueError,"封面过期"):
+                command("final")
+            self.assertEqual(proof.call_args.args[1]["image"],digest(revision))
+            original=revision.read_bytes()
+            revision.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"已变更"):
+                command("publish")
+            revision.write_bytes(original)
+            qc=read(base/"qc.json")
+            save(base/"qc.json",dict(qc,passed=False))
+            delivery=read(base/"delivery.json")
+            delivery["files"]=[record(f["path"]) for f in delivery["files"]]
+            save(base/"delivery.json",delivery)
+            with self.assertRaisesRegex(ValueError,"终检"):
+                command("final")
 
     def test_recovery(self):
         plan=a.build()
@@ -388,7 +604,8 @@ class Archival(unittest.TestCase):
                 ssh.assert_not_called()
                 holder.assert_not_called()
                 run("preflight")
-                run("run","archival","samples")
+                with patch.object(a,"approval",return_value={}),patch.object(a,"choose_music"):
+                    run("run","archival","samples")
                 self.assertIn("/remote/projects/"+prod["slug"],ssh.call_args.args[0][-1])
                 self.assertNotRegex(str(ssh.call_args_list).lower(),"blender|tts|asr")
                 service.assert_not_called()
@@ -570,7 +787,7 @@ class Archival(unittest.TestCase):
             ssh.run.assert_not_called()
             ssh.Popen.assert_not_called()
         self.permit("允许用于商业短视频","video")
-        with remote.push_inputs(batch,cfg) as streams:
+        with patch.object(a,"approval",return_value={}), remote.push_inputs(batch,cfg) as streams:
             self.assertEqual(streams[batch[-1]][0].read(),Path(batch[-1]).read_bytes())
 
     def test_commercial_short_video_across_sources(self):
@@ -638,7 +855,7 @@ class Archival(unittest.TestCase):
             ssh.run.assert_not_called()
             ssh.Popen.assert_not_called()
         self.permit("明确允许用于商业短视频","video")
-        with remote.push_inputs(batch,cfg) as streams:
+        with patch.object(a,"approval",return_value={}), remote.push_inputs(batch,cfg) as streams:
             self.assertEqual(streams[batch[-1]][0].read(),Path(batch[-1]).read_bytes())
 
     def test_mixed_original_refs(self):
@@ -699,12 +916,17 @@ class Archival(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"未登记"):
                 push(img1,img2)
             self.write()
+            original=Path(img2).read_bytes()
             Image.new("RGB",(50,50),"red").save(img2)
             with self.assertRaisesRegex(ValueError,"摘要"):
                 push(img1,img2)
             ssh.run.assert_not_called()
             ssh.Popen.assert_not_called()
-        with remote.push_inputs(["scenic.json","archival.json","assets/manifest.json",img1],cfg) as streams:
+        with self.assertRaisesRegex(ValueError,"摘要"):
+            with remote.push_inputs([img1],cfg):
+                self.fail("未推送但入选的第二张已换图")
+        Path(img2).write_bytes(original)
+        with patch.object(a,"approval",return_value={}), remote.push_inputs(["scenic.json","archival.json","assets/manifest.json",img1],cfg) as streams:
             self.assertEqual({k for k in streams if not k.startswith("runtime/")},
                              {"scenic.json","archival.json","assets/manifest.json",img1})
             self.assertEqual(streams[img1][0].read(),Path(img1).read_bytes())

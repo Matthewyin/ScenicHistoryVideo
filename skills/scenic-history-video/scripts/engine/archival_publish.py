@@ -5,10 +5,10 @@ import tempfile
 from pathlib import Path
 from PIL import Image, ImageOps
 from check_subtitles_and_copy import check_forbidden_text
-from .archival import gate, interaction, present, rights
+from .archival import selected, selection, interaction, present, rights
 from .publish_copy import edit_copy
-from .archival_render import final, output, photo, verify
-from .common import digest, font, key, local, need, read, save
+from .archival_render import verify_delivery, output, photo, verify
+from .common import approval, digest, font, key, local, need, read, save
 from .cover import title_font
 from .render import label
 
@@ -39,6 +39,9 @@ def copy_text(plan, spec):
         if c.get("attribution"):
             need(present(c["attribution"]), "署名内容异常")
             credits.append(" · ".join(filter(None, (c["author"], c["attribution"], s.get("license"), s.get("modification")))))
+    for track in plan["music"]:
+        if track.get("attribution"):
+            credits.append("配乐 · "+track["attribution"])
     return "\n\n".join([
         "## 老照片短片 · 老照片里的"+plan["city"]+" · "+plan["version"],
         "封面主标　"+titles[0], "### 视频号 · "+titles[1], texts["channels"], "置顶草稿　"+texts["channels_pin"],
@@ -96,23 +99,56 @@ def cover(plan, spec, shot, face, folder):
         base.resize((w,w*4//3),Image.Resampling.LANCZOS).save(folder/f"phone-{w}.png")
 
 
-def publish(plan, action, project_copy=False):
-    base = output(plan)
-    if action == "publish" and not plan["test"]:
-        final(plan)
-    spec = read(local("archival-copy.json"))
-    body = copy_text(plan, spec)
-    shot = next((s for s in plan["shots"] if not s.get("map") and s["photo_id"] == spec["cover_id"]), None)
-    need(shot and spec.get("cover_ok") is True, "封面须核准入选照片的封面用途")
+def prepare_copy(plan):
     from .assets import registered
-    rights(shot, registered(local(shot["path"])), cover=True)
+    path = local("archival-copy.json")
+    spec = read(path) if path.exists() else {}
+    failures = []
+    rows = {row["path"]:row for row in read(local("archival.json"))["shots"]}
+    for shot in plan["shots"]:
+        if shot.get("map") or spec.get("cover_id",shot["photo_id"]) != shot["photo_id"]:
+            continue
+        allowed = rows[shot["path"]].get("cover_ok")
+        if (spec.get("cover_ok",allowed) if "cover_id" in spec else allowed) is not True:
+            continue
+        try:
+            rights(dict(shot,cover_ok=allowed), registered(local(shot["path"])), cover=True)
+        except ValueError as error:
+            failures.append(str(error))
+            continue
+        break
+    else:
+        raise ValueError("无已核准封面用途的入选照片 " + "、".join(failures))
+    place, date, detail = shot["place"], shot["verified_time"], shot["detail"]
+    title = "从老照片中看"+place if len(place)>=2 else "老照片里的"+place+"一景"
+    if len(title)>12:
+        title = "老照片里的城市一角"
+    defaults = dict(cover_id=shot["photo_id"],cover_ok=True,cover_title=title,signal=place if 2<=len(place)<=4 and title.count(place)==1 else "照片",
+                    channels_title=(place+"的旧影") if len(place)<=13 else "镜头里的旧日街景",
+                    xhs_title=("在老照片中看"+place) if len(place)<=14 else "沿着老照片看城市一角",
+                    channels=f"{date}，{place}。画面中可见{detail}。",
+                    xhs="。".join(f'{s["verified_time"]} · {s["place"]}　{s["caption"]}' for s in plan["shots"] if not s.get("map")),
+                    topics=f'#老照片 #{plan["city"]} #{place}',channels_pin=f"留意画面中的{detail}。",
+                    xhs_pin=f"封面摄于{date}，地点是{place}。")
+    if "cover_title" not in spec and title.startswith("从老照片中看"):
+        defaults["break"] = 5
+    defaults.update(spec)
+    return defaults, shot, copy_text(plan,defaults)
+
+
+def publish(plan, action, project_copy=False, *, write_draft=False):
+    base = output(plan)
+    first = selected(plan)
+    if action in ("final","publish") and not plan["test"]:
+        delivery = verify_delivery(plan)
+    spec, shot, body = prepare_copy(dict(plan,music=[]) if action=="cover" and not write_draft else plan)
     face = title_font()
     folder = base/"cover" if plan["test"] else local("cover-image/archival/"+plan["version"])
-    title = [key(plan), [spec[k] for k in FIELDS[:3]]]
-    gate(plan, "title", title, ("user",))
-    inputs = dict(title=title, style={k:spec.get(k) for k in ("cover_id","signal","break","cover_ok")},
+    inputs = dict(title=spec["cover_title"], city=plan["city"], colors=plan["colors"],
+                  style={k:spec.get(k) for k in ("cover_id","signal","break","cover_ok")},
                   source=shot["sha256"], font=digest(face.path), label_font=digest(font("NotoSansSC-Bold.otf",57).path), code=digest(__file__))
-    gate(plan, "cover", inputs, ("user",))
+    if folder.exists() and read(local(folder/"layout.json"))["inputs"] != inputs:
+        folder = local(folder/"revisions"/key(inputs))
     if not folder.exists() and action == "cover":
         folder.parent.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
@@ -121,13 +157,37 @@ def publish(plan, action, project_copy=False):
             cover(plan,spec,shot,face,stage)
             save(stage/"layout.json",dict(inputs=inputs, files=[dict(path=str(folder/p.name),sha256=digest(p)) for p in sorted(stage.glob("*.png"))]))
             stage.rename(folder)
+    need(local(folder/"layout.json").is_file(), "缺少本版成图，先运行 archival cover")
     layout = read(local(folder/"layout.json"))
     need(layout["inputs"] == inputs, "封面输入已变动，另起版本")
     need({Path(f["path"]) for f in layout["files"]} == {folder/n for n in ("cover.png","cover-raw.png","phone-240.png","phone-300.png")}, "缺少封面交付物")
     verify(layout["files"])
-    print("请目检封面及手机缩略图",folder)
+    scope = "archival-"+plan["version"]+"-cover-image"
+    proof = dict(selection=selection(plan), image=digest(folder/"cover.png"))
+    if write_draft:
+        draft = local(base/"drafts"/(key(body)+".md"))
+        draft.parent.mkdir(parents=True,exist_ok=True)
+        if draft.exists():
+            need(draft.read_text()==body, "本地短片文案已变更")
+        else:
+            with draft.open("x",encoding="utf8") as stream:
+                stream.write(body)
+    if action=="cover":
+        print("成品封面",folder/"cover.png",scope,key([plan["slug"],scope,proof]))
+        return
+    if not plan["test"]:
+        confirmed = approval(scope,proof,("user",),project=plan)
+        need(first.keys().isdisjoint(confirmed), "选片和封面须分别确认")
+        receipt = dict(delivery=key(delivery),cover=proof,copy=key(body),selection_review=first,cover_review=confirmed)
+        record = local(base/"final"/(key(receipt)+".json"))
+        if record.exists():
+            need(read(record)==receipt,"定稿记录已变更")
+        else:
+            save(record,receipt)
+        print("已核对选片、机检与成图",record)
+    else:
+        need(action!="final","测试片无生产定稿")
     if action == "publish":
-        gate(plan, "proof", layout, ("user",))
         path = base/"发布稿.md" if plan["test"] else Path("发布稿.md")
         if project_copy:
             need(not plan["test"] and plan["slug"].endswith("-archival"), "测试目录不得写入正片")

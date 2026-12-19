@@ -1,10 +1,13 @@
 """独立老照片短片。只读正片台账，按拍摄证据和观察点编排。"""
 import hashlib
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
-from .common import approval, config, digest, fixture, key, local, need, read, save
-from .assets import registered
+from PIL import Image
+from .common import PROBE, env, approval, config, digest, fixture, key, local, need, read, save
+from .assets import registered, check_metadata
 
 ROUTES = ("时间演变", "空间漫游", "市井生活")
 SCORES = ("稀缺", "清晰", "建筑辨识度", "生活细节", "构图潜力")
@@ -323,18 +326,28 @@ def identity(cfg):
     return test, version
 
 
-def build():
-    cfg = config()
+def build(cfg=None, files=None):
+    cfg = cfg or config()
+    files = files or {}
+    def source(name):
+        return files.get(name) or local(name)
     test, version = identity(cfg)
-    a = read(local("archival.json"))
+    a = read(source("archival.json"))
     shots = []
     alternates = []
     for index, row in enumerate(a["shots"] + a.get("alternates", [])):
-        p = local(row["path"])
-        need(p.parts[0] == "assets" and p.is_file(), "入选照片缺失 " + str(p))
-        item = registered(p)
+        p = source(row["path"])
+        need(local(row["path"]).parts[0] == "assets" and p.is_file(), "入选照片缺失 " + str(p))
+        item = registered(p, name=row["path"], ledger=source("assets/manifest.json"))
+        need(row.get("sha256",item["sha256"]) == item["sha256"], "短片入选文件摘要不符")
         validate(row, item, row.get("map", False))
-        need(test or not item.get("test_only"), "合成测试素材不得用于生产")
+        need(test or not (item.get("test_only") or row.get("test_only")), "合成测试素材不得用于生产")
+        if index < len(a["shots"]):
+            check_metadata(p)
+            with Image.open(p) as image:
+                need(not getattr(image,"is_animated",False), "只接受静态净图")
+        # 封面用途只在本机合成前核对，改封面不改变视频缓存。
+        row = {k:v for k,v in row.items() if k!="cover_ok"}
         selected = index < len(a["shots"])
         need(selected or not row.get("map"), "候选只接受老照片")
         # 台账许可写入计划时，保留原分镜约束供封面再次核对。
@@ -349,7 +362,7 @@ def build():
         unique(photos+alternates)
     proposal = routes(photos+alternates)
     need(present(a.get("city")) and present(a.get("thread")), "缺少城市或观察主线")
-    design = read(local("design-tokens.json"))
+    design = read(source("design-tokens.json"))
     need(design["canvas"] == dict(width=1080, height=1920, fps=30), "画布不符")
     colors = design["colors"]
     if a.get("brick"):
@@ -362,10 +375,100 @@ def build():
     return plan
 
 
-def gate(plan, stage, data, roles=("independent", "user")):
+def selection(plan):
+    fields = ("photo_id", "original_id", "path", "sha256", "place", "verified_time", "map")
+    return dict(city=plan["city"], shots=[{k:s.get(k) for k in fields} for s in plan["shots"]])
+
+
+def selected(plan, files=None):
     if plan["test"]:
         return {}
-    return approval(f"archival-{plan['version']}-{stage}", data, roles)
+    return approval("archival-selection", selection(plan), ("user",), files=files, project=plan)
+
+
+def choose_music(plan, files=None, *, expected=None):
+    """本机按优先级选曲，收到计划摘要时只核验已选曲目。"""
+    candidates = plan["music"]
+    if expected is not None:
+        # 同一音频可对应不同路径、授权和起点，须按完整单曲计划匹配。
+        match = next((t for t in candidates if key(dict(plan,music=[t])) == expected), None)
+        need(match is not None, "节点输入与本机选择不符，请检查同步版本")
+        candidates = [match]
+    reasons = []
+    for index, track in enumerate(candidates, 1):
+        try:
+            name = Path(track["file"])
+            need(len(name.parts)==2 and name.parts[0]=="bgm" and str(name)==track["file"]
+                 and name.suffix in (".mp3",".wav",".m4a",".flac"), "曲目路径错误")
+            need(all(track.get(k) is True for k in ("instrumental","license_checked","no_content_id","commercial_video_ok"))
+                 and present(track.get("evidence")) and not re.search(
+                     r"受限|禁止|仅限|不得|非商用|不可商用|不允许|未授权|未核|EXCLUDE|NONCOMMERCIAL|BY[- ]?NC",
+                     track["evidence"],re.I), "须有商用短视频授权、纯器乐、无 Content ID 和许可证据")
+            if track.get("attribution_required") is not False or track.get("attribution"):
+                need(present(track.get("attribution")), "缺少署名条件或署名文案")
+            for field in ("license","rights","license_evidence"):
+                if track.get(field):
+                    grants, bans = license_terms(track[field],"video")
+                    need(not bans and (not grants or "video" in grants), "配乐许可冲突")
+            need(track.get("status","OK")=="OK" and not track.get("restrictions")
+                 and all(track.get(k,True) is True for k in ("video_ok","commercial_ok","sync_ok","edit_ok"))
+                 and not track.get("content_id"), "配乐存在用途限制或未核清条件")
+            first, n = track.get("offset",0), plan["total_frames"]
+            need(type(first) is int and first >= 0 and track.get("start",0)==0 and track.get("end",n)==n, "曲目区间错误")
+            if files and str(name) in files:
+                path = files[str(name)]
+            elif name.is_symlink():
+                from .remote import music_source
+                path = music_source(name)
+            else:
+                path = local(name)
+            need(path.is_file() and digest(path)==track["sha256"], "文件缺失或摘要不符")
+            check_metadata(path)
+            duration = subprocess.check_output([PROBE,"-v","error","-select_streams","a:0","-show_entries",
+                         "stream=duration","-of","csv=p=0",path], text=True)
+            need(float(duration)*30 >= first+n, "曲目不足长")
+            plan["music"] = [track]
+            return
+        except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as error:
+            reasons.append(f"第{index}首 {error}")
+    raise ValueError("没有合规且足长的纯器乐配乐，" + ("、".join(reasons) or "缺少 bgm 候选"))
+
+
+def run(plan):
+    from types import SimpleNamespace
+    from . import remote
+    from .archival_render import output, produce, verify_delivery
+    from .archival_publish import publish, prepare_copy
+    prepare_copy(plan)
+    base = output(plan)
+    if not (base/"delivery.json").exists():
+        if env(["REMOTE_COMPUTE_SSH"])["REMOTE_COMPUTE_SSH"]:
+            def node(action,*items):
+                remote.main(SimpleNamespace(action=action,items=list(items),preflight=True,archival_input=key(plan)))
+            names = ["scenic.json","archival.json","design-tokens.json","assets/manifest.json",
+                     *(s["path"] for s in plan["shots"]),plan["music"][0]["file"]]
+            if plan["test"]:
+                # 几何测试图和合成信号在节点预置，禁止推送测试替身。
+                names = ["scenic.json"]
+            else:
+                names.extend(("reviews/archival-selection-user.md","reviews/archival-selection-user.json"))
+            node("push",*names)
+            node("run","archival","batch")
+            node("pull",str(base/"delivery.json"))
+        else:
+            produce(plan, SimpleNamespace(action="batch"))
+    delivery = read(local(base/"delivery.json"))
+    need(delivery["signature"]==key(plan), "本版输入有变，请递增版本")
+    paths = [f["path"] for f in delivery["files"]]
+    need(all(local(p).is_relative_to(base) for p in paths), "交付文件越界")
+    missing = [p for p in paths if not Path(p).exists()]
+    if missing and env(["REMOTE_COMPUTE_SSH"])["REMOTE_COMPUTE_SSH"]:
+        remote.main(SimpleNamespace(action="pull",items=missing))
+    verify_delivery(plan)
+    current = build()
+    choose_music(current,expected=key(plan))
+    need(current==plan, "制作期间本机输入已变化，请重新核对")
+    publish(plan, "cover", write_draft=True)
 
 
 def main(args):
@@ -383,12 +486,47 @@ def main(args):
         print(json.dumps(plan, ensure_ascii=False, indent=2))
     elif read(local("archival.json")).get("alternates"):
         raise ValueError("选向后只保留入选镜头，备选表留本机策划记录")
-    elif args.action in ("cover", "publish"):
-        from .archival_publish import publish
-        publish(plan, args.action, args.project_copy)
+    elif args.action == "selection":
+        from PIL import ImageDraw, ImageOps
+        from .common import font
+        signature = key([plan["slug"],"archival-selection",selection(plan)])
+        board = Image.new("RGB",(1200,480*((len(plan["shots"])+1)//2)), "#254F60")
+        draw = ImageDraw.Draw(board)
+        face = font("NotoSansSC-Bold.otf",24)
+        for i,s in enumerate(plan["shots"]):
+            path = local(s["path"])
+            with Image.open(path) as im:
+                thumb = ImageOps.contain(im.convert("RGB"),(574,400))
+            need(digest(path)==s["sha256"], "选片期间净图已变化")
+            x,y = 300+600*(i%2), 210+480*(i//2)
+            board.paste(thumb,(x-thumb.width//2,y-thumb.height//2))
+            label = f'{i+1}　{s["place"]} · {s["verified_time"]}'
+            need(face.getlength(label)<590, "地点或年代过长")
+            draw.text((x,y+232),label,font=face,anchor="mm")
+            print(path, label)
+        target = local("research/selection-"+signature+".png")
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if target.exists():
+            with Image.open(target) as prior:
+                need(prior.size==board.size and prior.mode=="RGB" and prior.tobytes()==board.tobytes(), "选片拼图已变动")
+        else:
+            with target.open("xb") as stream:
+                board.save(stream,format="PNG")
+        print(target,"archival-selection",signature)
     else:
-        from .archival_render import produce
-        produce(plan, args)
+        selected(plan)
+        if args.action != "cover":
+            expected = os.getenv("SCENIC_ARCHIVAL_INPUT")
+            choose_music(plan,expected=expected)
+            need(expected is None or expected==key(plan), "节点输入与本机选择不符，请检查同步版本")
+        if args.action == "run":
+            run(plan)
+        elif args.action in ("cover", "publish", "final"):
+            from .archival_publish import publish
+            publish(plan, args.action, args.project_copy)
+        else:
+            from .archival_render import produce
+            produce(plan, args)
 
 
 def interaction(plan):

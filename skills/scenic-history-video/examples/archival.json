@@ -15,6 +15,7 @@
       "license_evidence": "待核视频、裁切、公开署名及修改说明",
       "authentic": false,
       "video_ok": false,
+      "cover_ok": false,
       "crop_ok": false,
       "attribution_ok": false,
       "credit_mode": "description",

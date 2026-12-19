@@ -1,10 +1,10 @@
-# 景点历史视频引擎 2.1.4
+# 景点历史视频引擎 2.2.1
 
 [SKILL.md](SKILL.md) 管制作顺序、授权和验收。脚本在**一个项目的根目录**运行。只需安装这一份 Skill 并保留同级公共规范。制作节点由本机推送必要脚本、公共检查器和明确列出的项目文件。历史项目、私有素材、账号凭据和外部库均未随引擎分发。
 
 ## 选择当前阶段
 
-古建完整制作共用一次考证，默认交付正片、独立无口播老照片短片、公众号贴图。正片终审后贴图照常处理，短片独立终审，两套封面和文案互不覆盖。单项任务只走对应步骤，旧片可直接补短片。按[专册](references/archival-video.md)在独立短名目录操作，短片配置见 [archival.json](examples/archival.json)。
+古建完整制作共用一次考证，默认交付正片、独立无口播老照片短片、公众号贴图。正片终审后贴图照常处理，短片只确认选片与成品封面，两套封面和文案互不覆盖。单项任务只走对应步骤，旧片可直接补短片。按[专册](references/archival-video.md)在独立短名目录操作，短片配置见 [archival.json](examples/archival.json)。
 
 新片一审后先按[Step 1.5 创作策划](references/step1-5-creative.md)选择叙事方向，再写口播。策划是主会话与用户的创作决定，记录在项目决策表，不是引擎 `plan` 命令或新的签名类型。选图和建模前及样张阶段按[对象核验](references/step3-assets-and-maps.md#对象核验)对照原件。
 
@@ -17,18 +17,18 @@
 | 样张、分段与总装 | [plan / render / master](references/step4-5-render-and-master.md) | 依赖、插片、逐章确认、补镜、混音、水印与复检 |
 | 本机封面 | [cover](references/step6-cover-and-publish.md) | A–H、底图、避让框、缩略图和逐版留存 |
 | 跨机 | [remote](references/opt-remote-compute.md) | 工具与服务预检、显式文件传输、日志及恢复 |
-| 独立老照片短片 | [archival import / plan / samples / render / master / final / cover / publish](references/archival-video.md) | 一次考证，独立选片、运镜和器乐时间轴、审查与双版、真实照片封面和本地文案 |
+| 独立老照片短片 | [archival import / plan / selection / run / publish](references/archival-video.md) | 一次考证，独立选片、运镜和器乐时间轴、自动机检与双版、真实照片封面和本地文案 |
 | 品牌与老照 | [公众号本地衔接](references/wechat-photos.md) | 账号、字体、精灵、素材库、首帧出场表和原脚本 |
 
 在工作区运行原 `scripts/init_project.py`。新片在其目录另放 [scenic.json](examples/scenic.json)、[tts/tts_script.json](examples/tts_script.json)，需要定制时放 [custom.py](examples/custom.py)。通用配置只引用本片文件。不要把示例虚构几何、题名、配音类别或调音参数当作真实项目批准结果。项目输入受信任时才执行定制代码。
 
 - 配色、画幅、安全区和字幕来自初始化后的 `design-tokens.json`。默认字体由设计文件指定，品牌字体只在明确选定时覆盖。默认水印保留原账号，示例用虚构账号。库路径由 `PD_MATERIALS_ROOT`、`pick_voice.py --library` 和工作区 `BGM_LIBRARY_ROOT` 规则确定。完整外部曲目先遵守原选曲、去重和台账门禁，远端只用已核准的单曲或片内派生轨。
 - `tts/manifest.json` 是旁白轴，`assets/manifest.json` 保留素材和授权字段，`render-manifest.json` 记录成片轴与版本。分镜输入按摘要冻结在 `render/inputs/`，不在配置里复制审批状态。跨机后用渲染节点的清单和摘要核对，退回本机时保留原清单快照，核对后采用该版。
-- 命令按阶段导入。脚本不选审核员，不代替用户确认，不触发任何发布。初审、二审、试听、样张、逐段确认、终审、标题和封面确认仍按原分册逐项执行。机械检查成功不会把交付状态写成 PASS。
+- 命令按阶段导入。脚本不选审核员，不代替用户确认，不触发任何发布。正片的初审、二审、试听、样张、逐段确认、终审、标题和封面确认仍按原分册逐项执行。机械检查成功不会把交付状态写成 PASS。
 
 ## 送审与证据
 
-先完成相应分册要求的独审、抽听或看样。每次交给决定人时写明项目短名、范围、送审文件和本版摘要。首次运行下游命令会在缺证处停止并打印送审摘要，未获明确决定时停在此处。原始消息或审查单留本机，负责人逐一回查身份、消息编号、结论与附件。禁止由执行者编造、用旧版确认或把有条件的反馈改写为通过。
+正片先完成相应分册要求的独审、抽听或看样。老照片短片只使用下表前两项，两次决定须有不同原件编号。每次交给决定人时写明项目短名、范围、送审文件和本版摘要。首次运行下游命令会在缺证处停止并打印送审摘要，未获明确决定时停在此处。原始消息或审查单留本机，负责人逐一回查身份、消息编号、结论与附件。禁止由执行者编造、用旧版确认或把有条件的反馈改写为通过。
 
 对每个范围和角色，保存一对同名文件 `reviews/<scope>-<role>.md` 和 `.json`。MD 摘录不含私密信息且可回查的原始明确决定，末行按空格依次写 `reference role decision scope signature` 的真实值。JSON 填写同名五个字段和 `sha256`（完整 MD 文件的 SHA-256，用 `shasum -a 256` 核实）。reference 是可回查的原件编号，限 6–100 位英文、数字、下划线和短横线，两种角色各用自己的编号。signature 是命令给出的送审摘要，覆盖短名、范围和以下输入，由 `engine.common.key` 计算。独审用 `independent` 与 `PASS`，用户用 `user` 与 `APPROVED`。缺项、否决、占位、过期或换图均需停下核实。机器核对内容和摘要，人员身份、附件归属与授权范围由负责人员回查。
 
@@ -36,10 +36,8 @@
 
 | scope | 角色 | 送审范围 |
 | --- | --- | --- |
-| archival-vN-music | 用户 | 本版短片唯一的纯器乐配置和授权证明 |
-| archival-vN-samples、archival-vN-C01 等 | 两者 | 本版输入、前序决定、当前首中末或分段文件和机检摘要 |
-| archival-vN-final | 独审 | 本版 delivery.json 绑定的双版、声画质检、输入和甜区样帧 |
-| archival-vN-title、archival-vN-cover、archival-vN-proof | 用户 | 短片三层标题、封面方案、实际成图与手机缩略图 |
+| archival-selection | 用户 | 按实际顺序展示净图与地点、年代。绑定短名、城市、底片号、照片编号、路径、实际摘要、地点、核定时间及地图标志 |
+| archival-vN-cover-image | 用户 | 仅展示合成好的 cover.png。绑定短名、本版范围、选片和成图字节摘要 |
 | script | 独审 | 冻结口播原稿与 tts_script.json |
 | voice | 用户 | 实际试听的 WAV、SRT 和语音清单 |
 | visual-镜号 | 两者 | 三维输入签名、QC 拼图与首中尾 PNG |
@@ -48,7 +46,7 @@
 | music-0 等 | 用户 | 从零计数的单曲配置，含曲目哈希和使用区间 |
 | title、cover-款式 | 用户 | 确认的主标、具体风格和底图、字体、遮罩等输入 |
 
-只向制作节点同步阶段所需的经过脱敏的成对文件。例如送审 C01 时显式列出 `reviews/C01-independent.md`、`reviews/C01-independent.json`、`reviews/C01-user.md`、`reviews/C01-user.json`。脚本和封面确认只留本机。总装后仍须按原分册独立终审、核对机检报告和交付文件，再由有权人员登记结果。封面成图也须另行目检。引擎不签发任何决定。
+只向制作节点同步阶段所需的经过脱敏的成对文件。例如送审 C01 时显式列出 `reviews/C01-independent.md`、`reviews/C01-independent.json`、`reviews/C01-user.md`、`reviews/C01-user.json`。脚本和封面确认只留本机。正片总装后仍须按原分册独立终审、核对机检报告和交付文件，再由有权人员登记结果。封面成图也须另行目检。引擎不签发任何决定。
 
 ## 旧项目迁移
 
@@ -87,19 +85,23 @@ scenic_run remote pull output/test/v1/qc.json output/test/v1/render-manifest.jso
 
 ## 独立短片的隔离回归
 
-仅在已配置渲染节点新建空的 `scenic-demo-*` 测试目录，用已同步的脚本绝对路径运行。几何测试图和合成信号完全在节点生成，无服务调用、原件或真实曲目。仅向 `output/test/` 写视频和审片结果。生产操作按专册逐关送审，测试片不能签发终审。回传测试配置、测试净图和台账到本机同名隔离目录，可用 archival cover 和 archival publish 验证手机缩略图与本地草稿。
+在已配置节点的私有临时工作根 `projects/scenic-demo-<唯一编号>/` 空目录用节点 Python 执行 [archival_demo.py](examples/archival_demo.py)。仅生成几何图与合成音。把 scenic.json、archival.json、design-tokens.json、assets 和 bgm 测试数据原样取回本机同名私有空目录，保留节点原件。用工作区 SCENIC_ENV，并将 REMOTE_COMPUTE_WORK_ROOT 指向此次节点临时工作根。不要推送测试替身、真实素材或凭据。
 
 ```bash
-python3 -B "$skill/examples/archival_demo.py"
+skill="$HOME/.agents/skills/scenic-history-video"
 scenic_run() { python3 -B "$skill/scripts/scenic.py" "$@"; }
-scenic_run archival plan
-scenic_run archival samples
-scenic_run archival render --chunk C01 --domcheck
-scenic_run archival render --chunk C02 --domcheck
-scenic_run archival master
+scenic_run archival selection
+scenic_run archival run
+scenic_run archival publish
 ```
 
+仅 fixture 小样跳过用户决定，视频与草稿在 output/test，禁止生产定稿和正片合并。生产时在 selection 后和 run 后按[专册](references/archival-video.md)分别取得真实决定。中间无需分段操作。
+
 ## 版本与复验
+
+2.2.1 短片节点按本机单曲计划摘要核验曲目，忽略旧缓存。入选曲目缺失、摘要或授权不符时停止。
+
+2.2.0 短片只确认入选照片与成品封面。旧版配乐、样张、逐段、终审、标题、风格及缩略图决定均不通用。保留旧项目与版本，另起工作副本。
 
 2.1.4 短片许可按用途保留商业和短视频限定。另授原文须在同一对象上明确覆盖各层禁令，制作、封面和净图推送共用检查。
 

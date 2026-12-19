@@ -5,7 +5,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 
 # 景点历史科普视频全链路（Scenic History Video）
 
-古建完整制作默认用一次考证交付正片、独立无口播老照片短片和公众号贴图。两支视频分开送审，各有封面与发布文案。贴图按正片终审结果独立处理，上传仍须在原授权范围内。只咨询或只做一项时不触发整套制作。旧片补做直接读[老照片短片](./references/archival-video.md)，不要求重建正片或配音。
+古建完整制作默认用一次考证交付正片、独立无口播老照片短片和公众号贴图。正片按下述阶段送审。老照片短片只请用户看两次，先看入选照片及地点、年代，最后看合成好的封面。两支视频各有封面与发布文案。贴图按正片终审结果独立处理，上传仍须在原授权范围内。只咨询或只做一项时不触发整套制作。旧片补做直接读[老照片短片](./references/archival-video.md)，不要求重建正片或配音。
 
 将一座或多座历史景点、古建或地标，从零产成可直接发布到小红书、视频号等平台的 `9:16` 竖屏科普视频、三层标题、`3:4` 封面与上架文案包。 成片终审通过后，按首次出场顺序整理老照片，再补充未入片的相关馆藏照片，写入 `发布稿.md` 并在本机存入微信公众号贴图草稿箱。
 
@@ -13,9 +13,9 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 
 只给地名（如「来吧，朝阳门」）也按新片流程启动。按 Phase 0 确认缺少的立项信息，主动找故事和往期，不要求用户先写大纲。只要策划时交付到 Step 1.5 为止，明确标出未经一审的初步判断。单项咨询、指定稿件润色、评论复盘、已定稿续制或成片贴图只走相关环节，不重开选题。
 
-### 2.1.4 可执行入口
+### 2.2.1 可执行入口
 
-先读当前阶段分册里的命令。统一入口 [scripts/scenic.py](scripts/scenic.py) 在本片目录运行，按需加载 [引擎模块](scripts/engine)。各审批点先按 [送审与证据](README.md#送审与证据) 绑定原始决定和本版文件。部署、回归与迁移见同页。项目配置见 [scenic.json](examples/scenic.json)，专属镜头放本片 `custom.py`。原初始化、独立审核、选声、样张、逐段确认、版本保护、微信本地整理和终审门禁继续生效。禁止用测试模式制作生产片。
+先读当前阶段分册里的命令。统一入口 [scripts/scenic.py](scripts/scenic.py) 在本片目录运行，按需加载 [引擎模块](scripts/engine)。各审批点先按 [送审与证据](README.md#送审与证据) 绑定原始决定和本版文件。部署、回归与迁移见同页。项目配置见 [scenic.json](examples/scenic.json)，专属镜头放本片 `custom.py`。正片的原初始化、独立审核、选声、样张、逐段确认、版本保护、微信本地整理和终审门禁继续生效。禁止用测试模式制作生产片。
 
 ### 制作时按阶段查阅
 
@@ -67,7 +67,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 | *└─ 按需：配置了 `REMOTE_COMPUTE_SSH` 远端节点* | [references/opt-remote-compute.md](./references/opt-remote-compute.md) | `remote` |
 | **Step 4 分段渲染确认 & Step 5 无损总装终审** | [references/step4-5-render-and-master.md](./references/step4-5-render-and-master.md) | [scripts/qc_video_master.py](./scripts/qc_video_master.py)  · `plan · render · master` |
 | *└─ 按需：含 Citywalk 实地漫步路线段落* | [references/opt-citywalk-cats.md](./references/opt-citywalk-cats.md) | `maps · render` |
-| **古建完整制作 Step 1、1.5、5.5、6 或单补老照片短片** | [references/archival-video.md](./references/archival-video.md) | `archival import · plan · samples · render · master · final · cover · publish` |
+| **古建完整制作 Step 1、1.5、5.5、6 或单补老照片短片** | [references/archival-video.md](./references/archival-video.md) | `archival import · plan · selection · run · publish` |
 | **Step 6 三层标题、A–H 封面与发布文案包** | [references/step6-cover-and-publish.md](./references/step6-cover-and-publish.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py)  · `cover` |
 | **Step 1、3–5 登记老照，终审后生成公众号贴图** | [references/wechat-photos.md](./references/wechat-photos.md) | [scripts/wechat_photos.py](./scripts/wechat_photos.py) |
 
@@ -85,7 +85,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 - **门禁**：同步按[策划分册](./references/step1-5-creative.md)查文化原件、往期和易混对象。按[互动分册](./references/audience-memory.md)找 3–5 条生活记忆，核对老照片细节、民间异文和可用的往期留言线索。**经用户人工确认跨 Provider 模型**派发 **T3** 盲审。原稿 `SHA-256` 未变且 T3 三大维度全 `PASS`（新发现错标项由主会话回写 `EXCLUDE.md`）后，进入 Step 1.5。
 
 ### Step 1.5：创作策划与选向
-- 古建同期附短片的时间演变、空间漫游、市井生活比较，给首图、可见细节和观察主线，随正片选向。短片可无互动，最多一处。
+- 同期短片内部比较时间演变、空间漫游、市井生活，依据首图和可见细节安排观察主线，不另请用户选向。短片可无互动，最多一处。
 - 按[创作策划](./references/step1-5-creative.md)提交最有价值的 10 个知识点、3 条不同叙事路线与对应的 3 个首屏开场、推荐理由、特色素材与往期联动、建议舍弃项。每条路线说明观众可以补充什么，随选向优先留 1–2 处自然互动，不适合时说明理由并省略。证据不足时说明缺口，不凑数。
 - 新片在此等用户选择，未确定方向不写完整口播、不启动 TTS。已明确指定方向或授权代选的，按原指令执行并留据，不重复询问。选向不代替后续任何审批。
 
@@ -112,7 +112,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 - **终审通过即处理老照片**：在本机对照母版核准出场表，并从跨语种检索和关联馆藏中补选未入片的相关真老照。入片图按首次出场排序，补充图排在后面。贴图正文每行只写序号、画面内容和拍摄时间，来源、作者及许可信息仅留内部台账，按[公众号老照片贴图](./references/wechat-photos.md)运行 `wechat_photos.py` 整理与核对，再加 `--draft` 保存 `newspic` 并回读。只存草稿，不群发、不公开发布。失败时保留本地交付并说明卡点。
 
 ### Step 5.5：独立老照片短片
-正片终审后贴图不等短片。短片按[专册](./references/archival-video.md)独立选片、用真照开场和纯器乐锁轴，默认约 49 秒，图少缩短，缺图阻断。独立样张、逐段机检和独审、用户逐段确认、整轨混音、双版质检及终审。不得复用正片审批、调用语音或生成空字幕。
+正片终审后贴图不等短片。短片按[专册](./references/archival-video.md)独立选片、用真照开场和纯器乐锁轴，默认约 49 秒，图少缩短，缺图阻断。先用 `archival selection` 展示入选净图与地点年代，取得本组选片确认才可推送或制作。用 `archival run` 自动选合规配乐、出样、分段渲染、整轨混音、双版机检、写文案和合成封面，全程无中间人工审核或独审。只把成品封面给用户确认，之后 `archival publish` 本地定稿。换图重审选片，单改封面只重审封面。不得复用正片审批、调用语音或生成空字幕。
 
 ### Step 6：三层标题、`3:4` 封面与发布文案包（读取 `step6-cover-and-publish.md`）
 - 古建交付两套标题、封面、平台正文和置顶草稿。下列 A–H、旁白字幕与正片发布包要求用于正片。短片按专册使用真实老照片和“老照片里的某城”系列字，独立写入发布稿标记区，保护正片、人工文字和微信区。

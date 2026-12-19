@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import urllib.request
 from pathlib import Path
-from .common import env, approval, SCRIPTS, PUBLIC, read, config, digest, local, need
+from .common import env, approval, SCRIPTS, PUBLIC, read, config, digest, key, local, need
 
 STAGES = {"archival", "assets", "maps", "sandbox", "plan", "render", "master"}
 NAMES = {"archival.json", "scenic.json", "render-manifest.json", "design-tokens.json", "research/资料阶段计划.md",
@@ -93,7 +93,14 @@ def verify_transfer(files,cfg):
         need(read(files["scenic.json"])==cfg,"项目配置已变化，重新核对后再推送")
     short = archival_request(cfg, files)
     if short:
+        from .archival import build, selected, choose_music
         archival_assets(files,cfg)
+        plan = build(cfg,files)
+        need(not read(files.get("archival.json") or local("archival.json")).get("alternates"), "短片推送前须移除备选表")
+        need(not plan["test"] or set(files) <= {"scenic.json"}, "测试素材须在节点隔离生成")
+        selected(plan,files)
+        if any(name.startswith("bgm/") for name in files):
+            choose_music(plan,files)
     for name,path in files.items():
         if not short and name.startswith("assets/") and name!="assets/manifest.json":
             need(not any(a.get("source")==name for a in cfg.get("photos",[])),"不能同步照片原件")
@@ -109,13 +116,11 @@ def verify_transfer(files,cfg):
         elif name.startswith("bgm/"):
             matches=[(i,b) for i,b in enumerate(cfg.get("bgm",[])) if b["file"]==name]
             need(matches and all(b.get("sha256")==digest(path) for i,b in matches),"曲目未确认或摘要错误")
-            for i,b in matches:
-                scope = f"music-{i}"
-                if "archival_version" in cfg:
-                    scope = f"archival-{cfg['archival_version']}-music"
-                    need(b.get("instrumental") is True and b.get("no_content_id") is True
-                         and b.get("license_checked") is True and b.get("evidence"), "短片配乐授权不完整")
-                approval(scope,b,("user",),files=files,project=cfg)
+            if short:
+                need(plan["music"][0]["file"]==name, "只能传入选配乐")
+            else:
+                for i,b in matches:
+                    approval(f"music-{i}",b,("user",),files=files,project=cfg)
             check_metadata(path)
         elif name.startswith("tts/") and not name.endswith(".json"):
             mf=read(files.get("tts/manifest.json") or local("tts/manifest.json"))
@@ -134,7 +139,7 @@ def allowed(name, pull=False, *, freeze=None):
          not re.search(r"secret|credential|\.env|private|api[_-]?key|password|token(?!s\.json)|id_rsa|auth|cookie",name,re.I),
          "文件名不允许传输")
     root = path.parts[0]
-    if name not in NAMES and not re.fullmatch(r"reviews/(?:archival-v[1-9][0-9]*-(?:samples|C[0-9]+|music)|visual-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
+    if name not in NAMES and not re.fullmatch(r"reviews/(?:archival-selection|visual-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
         need(root in TYPES and len(path.parts)>1 and path.suffix[1:].lower() in TYPES[root].split(), "路径不在白名单")
     if root=="tts" and name!="tts/manifest.json":
         mf=read("tts/manifest.json")
@@ -233,7 +238,7 @@ def main(args):
         from .archival import identity
         test, version = identity(cfg)
         if action == "run":
-            need(len(items)>1 and items[0]=="archival" and items[1] in ("plan","samples","render","master"),
+            need(len(items)>1 and items[0]=="archival" and items[1] in ("plan","samples","render","master","batch"),
                  "短片只允许远端制作及机检")
         if action == "pull":
             roots = ("output/test/archival-work","output/test/archival") if test else ("render/archival-work","output/archival")
@@ -243,7 +248,8 @@ def main(args):
         if action == "push":
             for name in items:
                 need(name in ("scenic.json","archival.json","design-tokens.json","assets/manifest.json")
-                     or name.startswith(("assets/","bgm/",f"reviews/archival-{version}-")), "不可推送非本版短片文件")
+                     or name in ("reviews/archival-selection-user.md","reviews/archival-selection-user.json")
+                     or name.startswith(("assets/","bgm/")), "不可推送非本版短片文件")
     else:
         names.insert(3,"REMOTE_BLENDER_BIN")
         names.extend(["TTS_BASE_URL","ASR_BASE_URL"])
@@ -293,6 +299,9 @@ def main(args):
         return
     if action == "push":
         with push_inputs(items,cfg) as streams:
+            if short and getattr(args,"preflight",False):
+                from types import SimpleNamespace
+                main(SimpleNamespace(action="preflight",items=[]))
             call(f"umask 077; mkdir -p {q(base)}")
             with transfer_lock():
                 for name,(stream,sha) in streams.items():
@@ -337,6 +346,12 @@ def main(args):
     elif action=="run":
         need(items and items[0] in STAGES and (items[0]!="assets" or items[1:]==["video"]), "阶段不允许")
         options = [] if short else ["BLENDER_BIN="+blender]
+        if short and items[1]!="plan":
+            from .archival import build, selected, choose_music
+            plan = build(cfg)
+            selected(plan)
+            choose_music(plan,expected=getattr(args,"archival_input",None))
+            options.append("SCENIC_ARCHIVAL_INPUT="+key(plan))
         cmd=shlex.join(["env","PYTHONDONTWRITEBYTECODE=1",*options,"FFMPEG_BIN="+ff,"FFPROBE_BIN="+probe,py,"-u","runtime/skills/scenic/scripts/scenic.py",*items])
         inside("test ! -L scenic.log && (set -o pipefail; "+cmd+" 2>&1 | tee -a scenic.log)")
     elif action=="log":

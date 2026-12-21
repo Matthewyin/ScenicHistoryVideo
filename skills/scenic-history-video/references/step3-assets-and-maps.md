@@ -1,5 +1,7 @@
 # Step 3 细则：双路并行微 DAG、素材净边打码与双地图三层 LOD 规范
 
+新正片执行 [2.3.4 逐句分镜与实帧复核](director.md)，按原审批顺序推进。
+
 Step 3 将静态照片清洗脱敏、视频去台标重编码、全片唯一两套地图的 LOD 制备，以及（按需启用的）工笔 3D 沙盘预检并行收口至 **Stage 3.2 单一汇合门禁**。子 Agent 审批与盲审严格执行 [orchestration-and-audit.md](./orchestration-and-audit.md)（表 C）；启用远端算力时同步加载 [opt-remote-compute.md](./opt-remote-compute.md)。
 
 ---

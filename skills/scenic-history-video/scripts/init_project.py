@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import secrets
 import subprocess
@@ -49,6 +50,7 @@ def main() -> int:
     proj = ws / "projects" / args.slug
     dirs = list(BASE_DIRS) + (list(SANDBOX_3D_DIRS) if args.with_3d else [])
 
+    fresh=not proj.exists() or not any(proj.iterdir())
     helper = Path(__file__).resolve().parents[1] / "references/video-production/scripts/project.py"
     if not helper.is_file():
         print(f"[FAIL] 缺少本机公共规范工具：{helper}", file=sys.stderr)
@@ -94,6 +96,9 @@ def main() -> int:
     result = subprocess.run([sys.executable, str(helper), "init", str(proj), "--profile", "scenic"])
     if result.returncode:
         return result.returncode
+    if fresh and not args.slug.endswith("-archival"):
+        with (proj/"scenic.json").open("x") as f:
+            json.dump(dict(slug=args.slug,director=True,shots=[]),f,ensure_ascii=False,indent=2)
     print(f"[PASS] 项目目录已就绪：{proj}")
     print(f"  - 子目录数：{len(dirs)}（含 3D 沙盘目录：{args.with_3d}）")
     print(f"  - 资料阶段计划：{'新建' if created_plan else '保留既有文件'} ({plan_path.name})")

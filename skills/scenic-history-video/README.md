@@ -1,4 +1,4 @@
-# 景点历史视频引擎 2.2.1
+# 景点历史视频引擎 2.3.4
 
 [SKILL.md](SKILL.md) 管制作顺序、授权和验收。脚本在**一个项目的根目录**运行。只需安装这一份 Skill 并保留同级公共规范。制作节点由本机推送必要脚本、公共检查器和明确列出的项目文件。历史项目、私有素材、账号凭据和外部库均未随引擎分发。
 
@@ -13,14 +13,14 @@
 | 素材与授权 | [assets search / prepare / video](references/step3-assets-and-maps.md) | 检索候选、净图、隐私框、联系表、片内素材台账与标准化插片 |
 | 选声与锁轴 | [voice](references/step2-script-and-tts.md) | 复用选声脚本与逐字稿，生成单句、母带、字幕、字级对齐报告 |
 | 地图与漫步 | [maps](references/step3-assets-and-maps.md) · [双猫](references/opt-citywalk-cats.md) | 实测投影、真实路网、古图控制点与分层视口 |
-| 真三维 | [sandbox](references/opt-3d-sandbox.md) | 工笔构件、相机、墨线、演进、关键帧和拍二序列 |
+| 真三维 | [sandbox](references/opt-3d-sandbox.md) | 工笔构件、相机、墨线、演进、关键帧、动态预演与原生 30 fps 序列 |
 | 样张、分段与总装 | [plan / render / master](references/step4-5-render-and-master.md) | 依赖、插片、逐章确认、补镜、混音、水印与复检 |
 | 本机封面 | [cover](references/step6-cover-and-publish.md) | A–H、底图、避让框、缩略图和逐版留存 |
 | 跨机 | [remote](references/opt-remote-compute.md) | 工具与服务预检、显式文件传输、日志及恢复 |
 | 独立老照片短片 | [archival import / plan / selection / run / publish](references/archival-video.md) | 一次考证，独立选片、运镜和器乐时间轴、自动机检与双版、真实照片封面和本地文案 |
 | 品牌与老照 | [公众号本地衔接](references/wechat-photos.md) | 账号、字体、精灵、素材库、首帧出场表和原脚本 |
 
-在工作区运行原 `scripts/init_project.py`。新片在其目录另放 [scenic.json](examples/scenic.json)、[tts/tts_script.json](examples/tts_script.json)，需要定制时放 [custom.py](examples/custom.py)。通用配置只引用本片文件。不要把示例虚构几何、题名、配音类别或调音参数当作真实项目批准结果。项目输入受信任时才执行定制代码。
+在工作区运行原 `scripts/init_project.py`。新正片在新目录自动生成启用 director 的 scenic.json。保留该文件并补充配置，再放 [tts/tts_script.json](examples/tts_script.json)，需要定制时放 [custom.py](examples/custom.py)。通用配置只引用本片文件。[旧模式配置](examples/scenic.json) 仅供续制查阅，不可覆盖新片配置。新片照 [导演流程](references/director.md) 编排句镜，示例 evidence 必须换成本片一审依据。不要把示例虚构几何、题名、配音类别或调音参数当作真实项目批准结果。项目输入受信任时才执行定制代码。
 
 - 配色、画幅、安全区和字幕来自初始化后的 `design-tokens.json`。默认字体由设计文件指定，品牌字体只在明确选定时覆盖。默认水印保留原账号，示例用虚构账号。库路径由 `PD_MATERIALS_ROOT`、`pick_voice.py --library` 和工作区 `BGM_LIBRARY_ROOT` 规则确定。完整外部曲目先遵守原选曲、去重和台账门禁，远端只用已核准的单曲或片内派生轨。
 - `tts/manifest.json` 是旁白轴，`assets/manifest.json` 保留素材和授权字段，`render-manifest.json` 记录成片轴与版本。分镜输入按摘要冻结在 `render/inputs/`，不在配置里复制审批状态。跨机后用渲染节点的清单和摘要核对，退回本机时保留原清单快照，核对后采用该版。
@@ -98,6 +98,8 @@ scenic_run archival publish
 仅 fixture 小样跳过用户决定，视频与草稿在 output/test，禁止生产定稿和正片合并。生产时在 selection 后和 run 后按[专册](references/archival-video.md)分别取得真实决定。中间无需分段操作。
 
 ## 版本与复验
+
+2.3.4 新正片用 [director、flow、sandbox 与实帧送审](references/director.md)。原 2.2.1 保留正片核心源文件与旧三维入口，未启用 director 的在制片不自动换版。
 
 2.2.1 短片节点按本机单曲计划摘要核验曲目，忽略旧缓存。入选曲目缺失、摘要或授权不符时停止。
 

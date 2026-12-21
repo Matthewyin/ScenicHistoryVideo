@@ -5,7 +5,7 @@ import importlib
 import sys
 from engine.common import local
 
-VERSION = "2.2.1"
+VERSION = "2.3.4"
 
 sys.dont_write_bytecode = True
 
@@ -14,6 +14,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="stage", required=True)
+    p = sub.add_parser("director")
+    p.add_argument("action",choices=["forecast","mark"])
+    p.add_argument("source")
+    p.add_argument("--rows",default="research/forecast.json")
+    p.add_argument("--out",default="口播稿-分镜.md")
+    p = sub.add_parser("flow")
+    p.add_argument("action",choices=["submit","audit","image","video","recover","reuse","legacy"])
+    p.add_argument("shot")
     p = sub.add_parser("voice")
     p.add_argument("--redo", help="重合成一个 seg_XX")
     p = sub.add_parser("assets")
@@ -48,7 +56,19 @@ def main():
     args = parser.parse_args()
     with local("scenic.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        importlib.import_module("engine." + args.stage).main(args)
+        stage=args.stage
+        if stage in ("plan","render","master"):
+            from engine.common import config,read,need
+            directed=config().get("director")
+            if local("tts/manifest.json").exists():
+                need(bool(directed)==("direction" in read("tts/manifest.json")),"分镜模式与母带不匹配")
+            if local("render-manifest.json").exists():
+                old=read("render-manifest.json")
+                if old.get("chunks") and not getattr(args,"revise",False):
+                    need(bool(directed)==bool(old.get("directed")),"不可跳过分镜检查")
+            if directed:
+                stage="v23"+stage
+        importlib.import_module("engine." + stage).main(args)
 
 
 if __name__ == "__main__":

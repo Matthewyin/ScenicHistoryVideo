@@ -322,8 +322,16 @@ def reference(cfg, settings):
 
 def main(args):
     settings = env("REMOTE_COMPUTE_SSH REMOTE_COMPUTE_WORK_ROOT TTS_BASE_URL TTS_MODEL_CUSTOM TTS_MODEL_BASE ASR_BASE_URL ASR_MODEL_QWEN ASR_MODEL_ALIGNER".split())
-    src = local("tts/tts_script.json")
+    src = local("tts/directed.json" if config().get("director") else "tts/tts_script.json")
     script = read(src)
+    if config().get("director"):
+        from .director import freeze,timeline,check_history
+        freeze(script)
+        need(all(r.get("history") and r["facts"]==r["history"].get("facts") for r in script["direction"]),"先把一审事实与各镜历史依据写入句镜清单")
+        for row in script["direction"]:
+            check_history(row["history"],row["facts"])
+    else:
+        need("direction" not in script,"新分镜稿须开启 director")
     cfg = script["voice_ref"]
     if not fixture(config()):
         need("source_script" in script and "source_sha256" in script,"先冻结口播和逐字稿")
@@ -427,6 +435,9 @@ def main(args):
         (stage/"segments").mkdir()
         for row in rows:
             shutil.copyfile((src.parent/row["check"]).with_name("audio.wav"),stage/row["audio"])
+        if config().get("director"):
+            mf["direction"]=timeline(script["direction"],rows,readings)
+            mf["source_sha256"]=script["source_sha256"]
         save(stage/"manifest.json",mf)
         pointers=[]
         for index,report in validated:

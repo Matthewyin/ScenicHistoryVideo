@@ -1,0 +1,65 @@
+{
+  "slug": "replace",
+  "account": "填经核实的账户摘要",
+  "profile": "填批准档案",
+  "project": "填批准项目 UUID",
+  "version": "0.120.0",
+  "frames": [
+    {
+      "shot": "V001",
+      "scope": {
+        "slug": "replace",
+        "account": "填经核实的账户摘要",
+        "profile": "填批准档案",
+        "project": "填批准项目 UUID",
+        "version": "0.120.0"
+      },
+      "path": "assets/flow/approved.png",
+      "sha256": "填原图摘要",
+      "media_id": "填原图 UUID",
+      "history": {
+        "facts": [
+          "F-05"
+        ],
+        "costume": "清代行装",
+        "objects": "鞍辔",
+        "structure": "城外官道",
+        "period": "清康熙年间",
+        "direction": "北行",
+        "evidence": "待填本片一审史料页码"
+      },
+      "commercial": false,
+      "generation_allowed": false,
+      "evidence": "research/first.json",
+      "evidence_sha256": "填脱敏静图返回摘要"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "V01",
+      "shot": "V001",
+      "model": "omni-1.2",
+      "quote": 12,
+      "mode": "i2v",
+      "resolution": "720p",
+      "duration": 4,
+      "history": {
+        "facts": [
+          "F-05"
+        ],
+        "costume": "清代行装",
+        "objects": "鞍辔",
+        "structure": "城外官道",
+        "period": "清康熙年间",
+        "direction": "北行",
+        "evidence": "待填本片一审史料页码"
+      },
+      "prompt": "沿官道缓行",
+      "quote_reference": "填逐单凭证编号",
+      "quote_sha256": "填报价原文摘要"
+    }
+  ],
+  "budget": 12,
+  "account_cap": 12,
+  "limit": 1
+}

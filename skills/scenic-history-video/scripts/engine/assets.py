@@ -220,6 +220,9 @@ def prepare(items):
 
 def video(item):
     validate_rights(item)
+    station={k:item[k] for k in ("route","stop") if k in item}
+    need(not station or len(station)==2 and all(isinstance(v,str) and v.strip() for v in station.values()),
+         "漫步实景须同时登记路线和站点")
     src,dst=local(item["source"]),local(item["path"])
     need(src!=dst and dst.suffix==".mp4","视频路径错误")
     need(src.parts[0]==dst.parts[0]=="assets" and src.is_file() and item.get("source_sha256")==digest(src),"视频原件未登记或摘要不符")
@@ -234,9 +237,11 @@ def video(item):
         os.replace(candidate,dst)
     path=local("assets/manifest.json")
     ledger=read(path) if path.exists() else {"assets":[]}
-    entry=dict(**record(dst),source_sha256=item["source_sha256"],category="video",
+    entry=dict(**record(dst),source_sha256=item["source_sha256"],category="video",**station,
                credit=item["credit"],privacy_checked=True,license_checked=True,frames=frames,
                speed=item.get("speed",1),settings=key(item))
+    if item.get("flow_identity"):
+        entry["flow_identity"]=item["flow_identity"]
     ledger["assets"]=[a for a in ledger["assets"] if a["path"]!=str(dst)]+[entry]
     save(path,ledger)
     save(dst.with_suffix(".json"),entry)

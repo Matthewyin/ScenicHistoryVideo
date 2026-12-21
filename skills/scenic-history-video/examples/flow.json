@@ -1,0 +1,7 @@
+{
+  "slug":"replace-before-use","version":"0.120.0","project":"填核准项目编号","profile":"填核准登录档案","account":"填身份摘要","account_cap":12,"budget":12,"limit":2,
+  "jobs":[
+    {"id":"I01","shot":"V001","mode":"t2i","model":"nano-3","quote":0,"prompt":"清代绢本示意，北行队伍沿官道远去","history":{"facts":["F-05"],"period":"康熙","direction":"北行","costume":"清代袍褂","objects":"马具","structure":"官道","evidence":"按本片考证填写"}},
+    {"id":"V01","shot":"V001","mode":"i2v","model":"omni-1.2","duration":4,"quote":12,"prompt":"保持队形向北缓行","history":{"facts":["F-05"],"period":"康熙","direction":"北行","costume":"清代袍褂","objects":"马具","structure":"官道","evidence":"按本片考证填写"}}
+  ]
+}

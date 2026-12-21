@@ -1,0 +1,42 @@
+[
+  {
+    "id": "V001",
+    "text": "康熙亲征，",
+    "facts": [
+      "F-05"
+    ],
+    "type": "事件",
+    "direct": "沿官道北行，核清代服饰与马具",
+    "history": {
+      "facts": [
+        "F-05"
+      ],
+      "costume": "清代行装",
+      "objects": "鞍辔",
+      "structure": "城外官道",
+      "period": "清康熙年间",
+      "direction": "北行",
+      "evidence": "待填本片一审史料页码"
+    }
+  },
+  {
+    "id": "V002",
+    "text": "凯旋时从德胜门进城。",
+    "facts": [
+      "F-05"
+    ],
+    "type": "事件",
+    "direct": "队列自北向南归城，核门洞方位",
+    "history": {
+      "facts": [
+        "F-05"
+      ],
+      "costume": "清代行装",
+      "objects": "鞍辔",
+      "structure": "德胜门东闸",
+      "period": "清康熙年间",
+      "direction": "向南归城",
+      "evidence": "待填本片一审史料页码"
+    }
+  }
+]

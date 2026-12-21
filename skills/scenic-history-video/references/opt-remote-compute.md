@@ -1,5 +1,7 @@
 # 可选模块：远端算力分工、增量同步与并发保护（Step 2–5）
 
+新正片执行 [2.3.4 逐句分镜与实帧复核](director.md)，按原审批顺序推进。gflow 生产提交、查账和重发停用，禁止传密钥。
+
 [独立老照片短片](archival-video.md)在同级 -archival 目录执行 archival run。只在核准选片后同步脱敏选片证据与已核验素材，限一首合规纯器乐。节点只开放 archival plan、batch、samples、render、master，预检不访问语音和 Blender。只回传本版文件，封面确认和文案留本机。下文有关独审、配乐、样张和逐段确认的步骤只用于正片。
 
 > **加载条件**：当工作区 `.env` 或 `AGENTS.md` 配置了 `REMOTE_COMPUTE_SSH` 远端算力与常驻语音节点时加载。所有连接地址、工作根目录与工具路径一律从工作区 `.env` / `AGENTS.md` 读取，**严禁将私有 IP、账号或个人挂载盘符写进技能文件，严禁向远端拷贝云端 API Key（如 `OPENAI_API_KEY`）或外置公版素材总库**。

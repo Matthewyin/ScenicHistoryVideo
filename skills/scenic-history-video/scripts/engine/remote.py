@@ -91,6 +91,11 @@ def verify_transfer(files,cfg):
     from .assets import registered,validate_rights,check_metadata
     if "scenic.json" in files:
         need(read(files["scenic.json"])==cfg,"项目配置已变化，重新核对后再推送")
+    if cfg.get("director") and "scenic.json" in files:
+        from .flow import verify_release
+        for shot in cfg.get("shots",[]):
+            if "flow_identity" in shot:
+                verify_release(shot)
     short = archival_request(cfg, files)
     if short:
         from .archival import build, selected, choose_music
@@ -139,7 +144,7 @@ def allowed(name, pull=False, *, freeze=None):
          not re.search(r"secret|credential|\.env|private|api[_-]?key|password|token(?!s\.json)|id_rsa|auth|cookie",name,re.I),
          "文件名不允许传输")
     root = path.parts[0]
-    if name not in NAMES and not re.fullmatch(r"reviews/(?:archival-selection|visual-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
+    if name not in NAMES and not re.fullmatch(r"reviews/release-[\w-]+\.json",name) and not re.fullmatch(r"reviews/(?:archival-selection|visual-[\w-]+|flow-(?:use|legacy)-[\w-]+|samples-C[0-9]+|C[0-9]+|voice|music-[0-9]+)-(?:independent|user)\.(?:md|json)",name):
         need(root in TYPES and len(path.parts)>1 and path.suffix[1:].lower() in TYPES[root].split(), "路径不在白名单")
     if root=="tts" and name!="tts/manifest.json":
         mf=read("tts/manifest.json")
@@ -210,6 +215,7 @@ def push_inputs(items,cfg):
             runtime.extend(["engine/archival.py","engine/archival_render.py"])
         else:
             runtime.extend(["engine/maps.py","engine/osm.py","engine/sandbox.py","engine/gongbi.py","engine/props.py","engine/scene.py"])
+            runtime.extend(["engine/"+name+".py" for name in ("v23plan","v23render","v23master","proof","director","diorama","stage","pathcheck","release")])
             public = ["scripts/project.py","templates/design-tokens.json","templates/render-manifest.json"]
         for name in runtime:
             need((SCRIPTS/name).is_file(),"引擎文件缺失")

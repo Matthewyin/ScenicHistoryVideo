@@ -9,10 +9,6 @@ os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.collections import LineCollection, PolyCollection
 import numpy as np
 
 R_EARTH = 6378137.0
@@ -327,6 +323,10 @@ def compute_walking_route(nodes, walk_adj, waypoints_xy, latitude, limit):
 
 
 def render_layer(out_path, bounds_3857, feat, lod_level: int):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection, PolyCollection
     min_x, max_x, min_y, max_y = bounds_3857
     fig = plt.figure(figsize=(IMG_SIZE / DPI, IMG_SIZE / DPI), dpi=DPI, facecolor=COLORS["bg"])
     ax = fig.add_axes([0, 0, 1, 1], facecolor=COLORS["bg"])

@@ -7,6 +7,7 @@
 | 立项或继承项目 | [设计参数](design-tokens.md) · [初始化与检查命令](scripts/project.py) |
 | 固定输入、跨机渲染 | [复现与远端分工](reproducibility.md) |
 | 分镜或获批派发 | [镜头和任务书](shot-contract.md) |
+| 按镜选用动效 | [离线制备与合成](motion.md) |
 | 分段、改稿、续渲 | [清单与局部返修](render-manifest.md) |
 | 送审或复检 | [分级和动态验收](review-protocol.md) |
 | 转阶段、阻塞或交接 | [决策与交接](handoff.md) |

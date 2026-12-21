@@ -1,0 +1,57 @@
+{
+  "slug": "replace",
+  "version": "0.121.0",
+  "account": "账户摘要",
+  "profile": "档案摘要",
+  "project": "项目 UUID",
+  "purpose": "production",
+  "commercial": false,
+  "generation_allowed": false,
+  "account_cap": 10,
+  "budget": 10,
+  "limit": 2,
+  "jobs": [
+    {
+      "id": "I01",
+      "shot": "V001",
+      "mode": "t2i",
+      "model": "nano-3",
+      "quote": 0,
+      "count": 1,
+      "history": {
+        "facts": [
+          "F-05"
+        ],
+        "costume": "清代行装",
+        "objects": "鞍辔",
+        "structure": "城外官道",
+        "period": "清康熙年间",
+        "direction": "北行",
+        "evidence": "待填本片一审史料页码"
+      },
+      "prompt": "按考证填写首图提示"
+    },
+    {
+      "id": "V01",
+      "shot": "V001",
+      "mode": "i2v",
+      "model": "omni-1.2",
+      "quote": 10,
+      "count": 1,
+      "history": {
+        "facts": [
+          "F-05"
+        ],
+        "costume": "清代行装",
+        "objects": "鞍辔",
+        "structure": "城外官道",
+        "period": "清康熙年间",
+        "direction": "北行",
+        "evidence": "待填本片一审史料页码"
+      },
+      "prompt": "按分镜填写动作提示",
+      "duration": 3,
+      "resolution": "720p"
+    }
+  ]
+}

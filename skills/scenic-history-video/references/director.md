@@ -1,4 +1,4 @@
-# 新正片制作与复验（2.3.4）
+# 新正片制作与复验（2.3.7）
 
 新正片通过 init_project.py 在新建或空目录自动写入 `"director": true`，北京古建另据图幅明确 `beijing_covered`。既有片保持原配置、原引擎签名与拍二缓存。改版只在新副本重新冻结口播、锁轴和审核。下文命令均从本片根目录执行，入口是 `python3 -B <skill-dir>/scripts/scenic.py`。不把本流程套到老照片短片或公众号。
 
@@ -12,7 +12,7 @@
 | 类型 | 选择和约束 |
 |---|---|
 | 定位 | 用 history 地图，填 history.map_year、map_version、coverage、map_sha256，caption 明标年代。北京覆盖区用 1750《乾隆京城全图》，发生年代不同要交代时差。出幅用适合当地的另一张史图。两种情况均须原幅证据，见下方说明。 |
-| 事件 | 人物行动和战事优先用既有合格 gflow 绢本，缺件暂停并调整选向。caption 明标「AI绢本示意」。严禁把生成物当史料。 |
+| 事件 | 人物行动和战事优先用既有合格 gflow 绢本，缺件先确认生成范围与额度，未批则调整选向。caption 明标「AI绢本示意」。严禁把生成物当史料。 |
 | 原貌 | 先找真馆藏照，按 historical_photo 登记。无照片时先核改叙事和镜型。 |
 | 结构 | sequence 配同一 period 和示意标。原貌有真照时在演变节点接原貌镜，不能用整段下降表现拆除。 |
 | 现状 | 已授权实景视频优先，照片补缺写 history.video_gap。按原有台账、许可和隐私要求核验。 |
@@ -29,26 +29,30 @@
 
 ## gflow 准入与复用
 
-本版默认不允许真实调用。禁止传密钥、换工具或手工绕过。此前 submit 和 audit 旧入口只拒绝，不作为生产命令。没有可用旧件时回到原选向，不占额度。
+只接受指定节点已登录的 gflow 0.121.0。未获本片明确授权时禁止查账、生成或创建项目。原有 submit、audit 和 0.120.0 离线计划均不能激活真实调用。检查远端版本和自带的 `gflow docs usage`，发生变化先复核，严禁静默切换版本、档案或模型。
 
-- 静图入口 `flow image I01`。0.120.0 的 image t2i 无已证实的零点硬上限，报价为零不能证明不会扣费，调用前拒绝。[旧格式](../examples/flow.json) 仅供 2.3.1 测试替身使用，预留单和 lookup 从未被当作真实服务能力。
-- 视频入口 `flow video V01`。完整 [video 计划](../examples/flow-video.json) 置于 research/flow.json。脚本先查固定版本支持表。现无经核实的稳定账户解析器，ACCOUNT_READERS 为空，不能由项目字段解锁。仅待另获真实操作授权、核实 CLI 与稳定账户及跨档案限额后，方可据实实现对应版本解析器。不要用 profile 代替付费账户。
-- 仅限指定远端既有登录 gflow，SSH 仅传必要非密字段。以同项目可追溯媒体 UUID 作为 --initial-frame，不发送原图。每个 frames 条目与同序 job 一一对应，绑定原图摘要、脱敏静图返回摘要、项目、镜号、模型、史证、商业和生成许可。flow-budget 绑定完整计划，flow-first 绑定首张记录，flow-group 绑定全组。原额度内追加只保留不可变前缀并重审。逐单报价放 reviews/flow-quote-V01.json，含 identity、credits、Unix 秒 at、evidence、sha256，原凭证摘要须等于已批 job.quote_sha256。identity 用 common.key([scope,job,frame])，scope 由 slug、project、profile、account、version 组成。报价有效期最长 300 秒。
-- 每单限一件，Veo Lite 显式 4/6/8 秒，Omni 1.2 显式 3–15 秒、720p。账户无时长控制则停，不回退默认。--max-credits 限 CLI 报价，不承诺服务端封顶。本地 assets/flow/videos.sqlite 与节点 flow-accounts 下按账户共锁共账，核对版本、身份、前后余额、账本和报价。原始响应缺项目或首帧回显时单独保留请求绑定与可证实字段，状态为 unverified，禁止导出或放行。
-- `flow recover V01` 只读回节点已完整保留且具有唯一媒体 ID 和摘要的原件。若已记录 ID 但后置核账中断，只可继续核账，禁止重新生成。缺 ID、错账、无本地原件或返回不确定，封存待核。不推断支持自定义键查单。用户需另行决定是否在证据齐全后授权接口验收。不得把预算批准当作身份或额度证明。
+1. 按批准的项目 UUID 准备 [生产计划](../examples/flow-native.json)，放在片内 research/flow.json。slug 与片目录、scenic.json 一致。仅在节点内存核对 `auth list --json` 的 name 和 google_account、`auth status --profile` 实际验证的邮箱及 `credits user --profile … --json` 的 profile、email 和余额。profile 填档案名原文 UTF-8 的 SHA-256，account 填邮箱 casefold 后 UTF-8 的 SHA-256。不得保存原始输出、凭据或签名下载地址。project show 和 data list 的项目归属来自节点目录。配置沿用 REMOTE_COMPUTE_SSH、REMOTE_COMPUTE_WORK_ROOT、REMOTE_PYTHON_BIN，CLI 固定为节点 `~/.local/bin/gflow`。JPEG 缺回执恢复依赖 macOS 节点的 `~/Library/Application Support/gflow-cli/gflow.db`。缺少同版目录证据时停止。
+2. 逐项填写事实依据、提示、商业与生成许可。每个 job 数量固定为 1，limit 是本项目图和视频合计次数。图的 quote 固定为 0，视频的 quote 是获批的单次点数上限。所有上限之和不得超过 budget，account_cap 是该节点账户跨项目累计上限，含历史已记账消费。按 README 将完整计划绑定 flow-budget 的用户决定。计划只能在原额度内保留原前缀追加，再送审。
+3. `flow image I01` 只使用 Flow nano-3、9:16 和日配额，不做升格、放大或其他付费加项。日配额余量未知，不能当作服务端提供了零点硬限额。核对余额没有下降。文件按原始编码存为 JPEG 或 PNG。对首张返回的整份脱敏单据完成 flow-first 独审与用户确认后才生成后续图。按计划顺序汇总全部图单据数组，完成 flow-group 独审与用户确认。
+4. `flow video V01` 只接受本计划同 shot、同 history，且已在本机和节点核对的原图。通过媒体 UUID 传 --initial-frame，不上传原图。Omni 1.2 Flash 明示 3–15 秒、720p，Veo Lite 明示 4/6/8 秒。每次显式 --count 1 --max-credits N。由现版 CLI 在提交前读取报价，未知或超限拒绝，不使用本地推算报价。上限约束提交前报价，无法保证服务端最终结算。完成后核对 quoted_credits、余额差、项目目录、尺寸、时长、完整解码与首帧图像差异，仍须目检。frame_id 和 project 是绑定的请求值，catalog 为节点目录，server 为 CLI 实际返回的选定字段，request 为 CLI 报告的请求参数。未回显的项目、首帧不补写。order 取媒体 UUID，不能据此推断存在独立账单接口。
+5. 先用节点 `gflow doctor --composer <项目 UUID> --profile <档案> --json` 只读查看 composer.served。如果显示 direct_command，普通调用会在读价前默认拒绝。需要新版编辑器时，请在首次生成视频前走下方逐单批准，不要先发一条试单。禁止改全局设置。只有明确拒绝且余额不变时记录 refused，原任务不能重发。
+6. 本地 assets/flow/videos.sqlite 和节点 flow-accounts 下账户共账。节点持锁确认从未预登记并返回完整身份、请求摘要证明时才可记 not_sent，修正后按原计划执行。传输开始后结果不明立即停提。`flow recover I01` 或 `flow recover V01` 只能核原单、补交付，不生成。已取回的同摘要原件直接复用。无编号、文件冲突、扣费不一致、证据不足均停，保留现场。JPEG 静图若在记录媒体号后中断，且回执为 SQL NULL 或精确的空对象占位，须有唯一媒体号和指定项目、提示摘要、模型、原文件摘要等节点目录证据。缺失的回执保留为空。历史没有证据的残件不认领。
+7. 验收用途不得替代正片审批。独立验收目录的 scenic.json 只有 slug 和 purpose（validation），计划同用途，不填商业字段。仍须绑定本次完整计划的 flow-budget 用户决定。限一图和同镜一条 3 秒 Omni 视频，上限 10 点。目检后 reviews/flow-inspection.json 必须为 plan、image、decision 三字段，前两者为 common.key(计划) 及 common.key(本次静图完整单据)，最后为 PASS。验收单禁止 reuse、check 和成片放行。任何新项目都需另获授权。
+
 - 已有合规原单用 flow reuse 复核，导出 reviews/release-画面号.json 和 assets/flow/任务号.identity.json。原单、清洗源摘要、history、flow_identity、独审和用户原文共同绑定。脱敏单据及对应两方 md 和 json 随配置按白名单核对，原台账与原图留本机。新片 plan 在本机重查原件，节点查同版单据、批准原文及净件台账。
 - 旧档用 `flow legacy V001`，将已获准使用的片内首图、视频、脱敏依据及其摘要分别记为 research/legacy-V001.json 的 frame、video、evidence、evidence_sha256。expected 与 actual 分别列本片需求和原件记录，逐项比较 shot、period、direction、facts、model、frame（首图摘要）、sha256（视频摘要）、rights、source。actual 还须有 approved 为真、dispute 为假。另列本片 history 和 license_record，后者含 slug、shot、原视频 sha256、commercial 和可回查编号 reference。以整份记录作 flow-legacy-V001 独审和用户确认输入。无可回查授权、超限争议、旧版方向与新稿不符、片段与原件间缺少派生记录都不得直接放行。0.117.0 的历史档案只作复核，不能启动旧客户端。
 
-### 逐单报价与状态
+旧版 [0.120.0 视频计划](../examples/flow-video.json) 的逐单报价、完整回显仅为离线合同。旧档复核继续按旧约束执行，不接受自填报价升级成真实授权。
 
-仅接受本地离线核对格式，不能证明服务端承诺。索引、计划、首图回执、报价正文、批准记录均须无重复 JSON 键。索引 evidence 为片内原文路径，原文是单一 JSON 对象，以下字段必须齐全且不得扩展。
+### 新版编辑器逐单风险批准
 
-- schema 固定为 scenic/quote/1，reference 等于已批准的 job.quote_reference，组内唯一。scope 完整绑定 slug、account、project、profile、version。job_id、shot、mode、model、duration、resolution 对应已批任务，prompt_sha256 为提示文本 UTF-8 字节摘要。
-- count 为整数 1，unit 为 credits，credits 为正整数，与计划和索引一致。frame_id、frame_sha256、origin_sha256 分别绑定已核首图 UUID、图像字节与脱敏静图原单。issued_at 等于索引 at，expires_at 为到期 Unix 秒。新受理仅允许签发后、到期前。过期后仅可核对冻结原单。
-- 沿用原审批角色和原文规则，JSON 只含 scope、role、decision、signature、reference、sha256。签名摘要绑定原计划及其报价原文摘要、原图范围、预算与次数，决定原文末行绑定编号、角色、决定、范围和摘要。缺失、冲突或改动均拒绝。签名摘要用于一致性检查，原决定真伪由原审复查。
-- 报价或审批校验失败不会受理。本机传输未启动才可记 not_sent。跨越传输边界后为 unknown，禁止重发。节点已取得编号但未通过核验为 identified，已留存原件及摘要待核账为 received，缺回显为 unverified。只有 done 可交原复用审核。已核原单若本机缺件，只能从节点对应原单取回并重新核文件和首帧。节点缺件或原单冲突立即停止。媒体在同目录私有临时文件中完成写入、同步、长度和摘要核对、完整解码及首图比对，以不覆盖的硬链接交付，再登记 done。文件系统不支持时停止。中断后只可凭同一原单 recover。同名完整同摘要文件可复用。旧版未记录文件身份，单凭前缀或 received 不能认领旧残件。异摘要、无归属文件原位保留，核明并另存移开后再按原单恢复。
-- 这里没有原生报价解析依据、稳定账户解析器、服务端最终扣费封顶或自动重试保证。未证明这些能力前不启用真实提交和查账。离线测试中的完整回显与身份解析均为合成条件。
+仅适用 gflow 0.121.0 和 production 计划中的新 Omni 1.2 Flash 单条图生视频。以 V01 为例，所有命令从当前片目录执行。以下操作不继承旧片或验收授权。若原单已拒绝、已生成、在途或结果未知，不能重新提交。禁止改编号规避原单。
 
+1. 先完成前述 flow-budget、首图和整组审批。调用 `flow risk V01` 在标准输出获取本单风险说明。保存为 reviews/flow-risk-V01.json，原有文件先留存。此步只核本地原件和已批计划，不启动 SSH，不授予权限。确认账号、项目、原图、提示、模型、时长、分辨率、同组计划和点数上限均正确。
+2. 向用户展示这份委托及 statement 全文，明确界面限价不能保证最终实扣。必须收到本单独立、明确接受超额风险的决定，拒绝或未答不得执行。按 README 的原审批机制另存 reviews/flow-risk-V01-user.md 与同名 .json，scope 为 flow-risk-V01，输入为上一步完整 JSON，签名为 `common.key([slug,"flow-risk-V01",terms])`。原始决定编号不能与预算、首图或整组共用。程序校验绑定和摘要，原决定来源和真实意图仍须人工回查。风险说明自出具起 300 秒内有效，节点启动生成子进程前再次检查。过期须重新取说明、取得新决定，不能自行续期。
+3. 仅在本次委托仍有效时执行 `flow video V01 --agent-centric`。常规 `flow video V01` 保持新版编辑器开关关闭，即使环境中预设开关或存在审批文件。标记仅对本条视频子进程生效，强制使用 ui_automation，保留 --count 1 和本单 --max-credits，不自动重试。随版 CLI 在发送前两次读价，缺失、歧义、变化、超限均停止。Skill 另核 CLI 的读价、规格、唯一点击记录、成功回执和余额。日志不具备服务端封顶效力。
+4. 在本机开始发送前，用户撤销时执行 `flow revoke V01`，以原决定编号对该片本地账本登记撤销。保留原决定，切勿从旧副本执行。该操作不能撤回已发送或正在执行的请求。即使已明确 not_sent，原风险决定也不可重复使用。如确需继续，须重新核实和独立批准。普通生产审批仍按原约束执行。
+5. 扣点不符将保留两次余额、差额、报价及媒体号，状态 disputed，冻结不导出。状态不明只可用 `flow recover V01` 恢复有凭证的原件，不带开启标记。恢复不会启动生成，不要求为了核旧单而重新授权扣费。报价争议、无编号或证据不完整时停止，保留本机和远端账本。
 
 ## Stage 3.2 和 Step 4–5
 

@@ -13,7 +13,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 
 只给地名（如「来吧，朝阳门」）也按新片流程启动。按 Phase 0 确认缺少的立项信息，主动找故事和往期，不要求用户先写大纲。只要策划时交付到 Step 1.5 为止，明确标出未经一审的初步判断。单项咨询、指定稿件润色、评论复盘、已定稿续制或成片贴图只走相关环节，不重开选题。
 
-### 2.3.4 可执行入口
+### 2.3.7 可执行入口
 
 新正片从 Step 1.5 开始执行[逐句分镜与实帧复核](references/director.md)。新建目录自动设置 director 为 true，先预判六类画面，保留原首屏和正文结构，按语义句及动作编号，锁轴后逐词定位。历史事件显标 AI 绢本示意，严禁长地图替代人物行动。北京覆盖区用 1750《乾隆京城全图》，非覆盖区用相应年代史图。新三维镜头 Stage 3.2 同看静态和短动态，关键运动原生 30 fps。正片实帧证据纳入原逐段独审和用户确认。老片不自动迁移。
 
@@ -22,6 +22,8 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 ### 制作时按阶段查阅
 
 用户当前指令优先于 Skill。原初始化命令同时建立[本片设计参数](references/video-production/design-tokens.md)、`render-manifest.json`、`DECISIONS.md`、`HANDOFF.md`，已存在的文件保留。只做咨询、考证或文案时无需初始化。Step 1–4 用事实编号串起出处、口播、词点、地图锚点和成片帧。每段确认绑定实际审看的版本，变更只重审受影响部分。
+
+**可选 GSAP 动效 1.0**　正片 Step 3 锁轴后给 scenic.json 的目标镜加 motion。定位镜沿用地图图钉与核准折线，原貌镜只叠可核实的指示，不改原照。沿用原 plan、样张、逐章 domcheck、实帧取证与总装。老照片短片及 gflow 逐单授权照旧。将 S 指向本技能目录，在片内运行 `python3 -B "$S/scripts/motion.py" assets/move.json`，见[七项动效、适用边界和复验命令](references/video-production/motion.md)。未选镜头不填该字段。
 
 按需查[公共规范](references/video-production/README.md)。分镜或获批派发时补齐[任务书](references/video-production/shot-contract.md)，跨机装配前[冻结输入](references/video-production/reproducibility.md)，分段与续渲前[检查清单](references/video-production/render-manifest.md)，送审时[分级复检](references/video-production/review-protocol.md)，切换阶段或中断时[记录决定与恢复点](references/video-production/handoff.md)。沿用本流程的预算、审批和审核分工。
 
@@ -35,7 +37,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 - **音频声道**：TTS 克隆参考使用 **24 kHz、16 位 PCM、单声道 WAV**，配同名 UTF-8 逐字稿。有声成片统一输出 **48 kHz AAC 立体声（2 声道）**，旁白居中，配乐及环境声保留原有的左右声场。
 - **成片硬规格**：`1080×1920`（`9:16`），严格 CFR **`30 fps`（`30/1`）**，`h264 yuv420p tv/bt709/bt709/bt709`，`AAC 48000 Hz stereo`，整轨两遍线性 `loudnorm` 至 `EBU R128 -14.0 ± 0.5 LUFS`、`True Peak ≤ -1.0 dBTP`、`LRA 3.5–7.0 LU`。
 - **默认水印**：`@和二咪一起逛北京`，半透明可商用免费艺术字体（如霞鹜文楷 `LxgwWenKai`），置于顶栏右上 **`x: 645..1040, y: 208..260`**（单镜净空，Step 5 在干净母版之上单独压制并支持插片时段动态避让）。
-- **本机与远端算力分离**：读取工作区 `.env` 与 `AGENTS.md`（零硬编码私有 IP/密钥）；外置公版库检索、口播定稿、照片净边打码、gflow 仅核验旧件与离线合同，禁止提交或查账，**所有云端 API 请求（云端 API Key 严禁外传远端）**、各阶段目视审核、用户拍板与 Step 6 封面文案留在本机；当配置了 `REMOTE_COMPUTE_SSH` 时，常驻 TTS/ASR、Blender 工笔 3D、OSM 三层 LOD 栅格化、视频清洗、Step 4 分段渲染与 Step 5 无损总装迁往远端执行（**严禁擅自本机装 Blender 或将 3D 沙盘降级为 2D 纸片动画**），启用时读取 [opt-remote-compute.md](./references/opt-remote-compute.md)。
+- **本机与远端算力分离**：读取工作区 `.env` 与 `AGENTS.md`（零硬编码私有 IP/密钥）；外置公版库检索、口播定稿、照片净边打码、**所有云端 API 请求（云端 API Key 严禁外传远端）**、各阶段目视审核、用户拍板与 Step 6 封面文案留在本机；当配置了 `REMOTE_COMPUTE_SSH` 时，常驻 TTS/ASR、Blender 工笔 3D、OSM 三层 LOD 栅格化、视频清洗、Step 4 分段渲染与 Step 5 无损总装迁往远端执行（**严禁擅自本机装 Blender 或将 3D 沙盘降级为 2D 纸片动画**），启用时读取 [opt-remote-compute.md](./references/opt-remote-compute.md)。仅在本片明确授权后，通过[远端既有 gflow](references/director.md#gflow-准入与复用)核账、生成日配额单图或同项目首帧视频。新版编辑器默认关闭，按[逐单风险批准](references/director.md#新版编辑器逐单风险批准)另签限时委托后只允许本次视频调用。结果不明只查原单。
 - **跨 Provider 异构盲审与派发前人工审批**：技能内不预设固定宿主、模型或推理强度；Step 1 一审、Step 2 二审（满足**“执笔 ≠ 一审 ≠ 二审”**三方底层 Provider 家族异构）、Step 3 ④ 路三维子 Agent 与 Stage 3.2 独立视觉盲审，**每次派发前均须实时拉取可用模型并停下交用户人工确认（严禁自动选型、静默派发或同模型自审）**，统一遵循 [orchestration-and-audit.md](./references/orchestration-and-audit.md)。
 
 ---

@@ -15,6 +15,14 @@ ENCODE="-c:v libx264 -x264-params colorprim=bt709:transfer=bt709:colormatrix=bt7
 RGB="scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709"
 
 
+def motion_module():
+    from .common import PUBLIC
+    if str(PUBLIC/"scripts") not in sys.path:
+        sys.path.insert(0,str(PUBLIC/"scripts"))
+    import motion_layer
+    return motion_layer
+
+
 def smooth(x):
     x=max(0,min(1,x))
     return x*x*(3-2*x)
@@ -72,20 +80,29 @@ def map_frame(s,size,z,focus,t,i,data,face,regions):
             layer=viewport(image(meta["files"][j]),size,z,focus)[0]
             im=Image.blend(im,layer,smooth(mix))
     pins={k:project(p) for k,p in meta["pins"].items()}
+    if "motion" in s:
+        data["_motion_pins"]=pins
     route=np.array([project(p) for p in meta["route"]])
     d=ImageDraw.Draw(im)
     track=Image.new("L",size)
     progress=min(1,t/s.get("arrival",.92))
+    motion=motion_module().route(s,s["start"]+i) if "motion" in s else None
+    if motion is not None:
+        progress=max(0,motion)
     if len(route)>1:
         distances=np.r_[0,np.cumsum(np.linalg.norm(np.diff(route,axis=0),axis=1))]
         length=distances[-1]
         need(length>0,"路线重合")
         def at(dist):
             return tuple(float(np.interp(dist,distances,col)) for col in route.T)
-        for x in range(0,int(length),23):
+        for x in range(0,int(length) if motion is None or motion>=0 else 0,23):
             d.line([at(x),at(x+12)],"#b37667",5)
         line=[tuple(p) for p in route[distances<length*progress]]+[at(length*progress)]
         d.line(line,"#bb382c",10,joint="curve")
+        if motion is not None and motion>=0:
+            x,y=line[-1]
+            if 14<=x<w-14 and 14<=y<h-14:
+                d.ellipse((x-13,y-13,x+13,y+13),"#be3725","#fff6df",4)
         ImageDraw.Draw(track).line([tuple(p) for p in route],255,16)
     else:
         need(not s.get("cats") and not s.get("stops"),"缺少路线")
@@ -148,6 +165,8 @@ def map_frame(s,size,z,focus,t,i,data,face,regions):
         meters=next((n for n in [1000,500,200,100,50,20,10] if n/mpp<=200),5)
         d.line([(23,h-24),(23+meters/mpp,h-24)],"#333333",5)
         label(im,(24,h-50),f"{meters} m   北↑",face,(0,0,w,h),"#242424","white",2,"lm")
+    if "motion" in s:
+        data["_motion_boxes"]=occupied
     d.rectangle((0,0,w-1,h-1),outline="#ac9c82",width=3)
     return im
 
@@ -161,6 +180,8 @@ class Renderer:
         self.shots=self.data["shots"]
         self.font=lru_cache(16)(lambda n:font(self.data["font_name"],n))
         need(digest(self.font(32).path)==self.data["font"],"字体发生变化")
+        if "motion_sha256" in self.data:
+            need(self.data["motion_sha256"]==digest(motion_module().__file__),"动效合成程序发生变化")
         self.events={}
         self.video=None
         self.previous=None
@@ -271,6 +292,10 @@ class Renderer:
                 label(im,(x+width*(j+.5),b+64),year,self.font(34),(x+width*j,b+14,x+width*(j+1),b+114),"#ffd591" if (f-s["start"])*len(years)//(s["end"]-s["start"])==j else c["subtitle"])
         panel,visible=self.panel(s,f,(r-x,b-y))
         im.paste(panel,(x,y))
+        if "motion" in s:
+            boxes=self.data.get("_motion_boxes",[]) if s["kind"]=="map" else []
+            avoid=[[l+x,t+y,u+x,v+y] for l,t,u,v in boxes]
+            motion_module().overlay(im,s["motion"],f,self.font(32),bounds=[x,y,r,b],avoid=avoid,pins=self.data.get("_motion_pins") if s["kind"]=="map" else None)
         for file in visible:
             if file in self.old and (s["id"],file) not in self.events:
                 need(digest(file)==self.old[file]["sha256"],"老照摘要不符")

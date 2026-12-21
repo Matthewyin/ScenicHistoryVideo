@@ -1,10 +1,10 @@
 # scenic-history-video（景点历史科普视频全链路 Skill）
 
-当前版本 **2.3.4**。制作命令、示例及运行条件见[使用指南](skills/scenic-history-video/README.md)。
+当前版本 **2.3.7**。制作命令、示例及运行条件见[使用指南](skills/scenic-history-video/README.md)。
 
 将一座或多座历史景点、古建或城市遗迹，按确定性门禁从零产成可直接发布到小红书、视频号等平台的 **`9:16` 竖屏科普视频（`1080×1920`, `30/1` CFR）、三层标题、`3:4` 封面与发布文案包**。
 
-新正片默认启用逐句分镜、逐词锁轴和成片实帧复核，在制旧片保留原流程。真实 gflow 生图与视频生成入口均已关闭。当前仅支持离线合同验证及已获授权的旧素材核验。操作步骤见[导演流程](skills/scenic-history-video/references/director.md)。
+新正片默认启用逐句分镜、逐词锁轴和成片实帧复核，在制旧片保留原流程。仅在本片明确授权并完成相应审批后，才可使用指定节点已有的 gflow 0.121.0 生成单图和同项目首帧视频。新版编辑器默认关闭，须另取五分钟内有效的逐单风险批准并显式启用。旧计划不能直接提交，结果未知禁止重发。操作步骤见[导演流程](skills/scenic-history-video/references/director.md)。
 
 ## 核心特点
 
@@ -22,6 +22,8 @@
 成片终审后按首次出场顺序整理老照片，再补充核验过的相关馆藏。正文按“序号｜照片内容｜拍摄时间”排列。来源和作者留在素材台账，必要署名保留在图片上。
 
 按[贴图操作说明](skills/scenic-history-video/references/wechat-photos.md)准备清单。默认只生成本地图片和发布稿。确认授权后，在本机配置 `WECHAT_APP_ID` 与 `WECHAT_APP_SECRET`，加 `--draft` 写入草稿箱并回读核验。不会公开发布。不要提交凭据、素材或回执。
+
+[可选离线动效 1.0](skills/scenic-history-video/references/video-production/motion.md) 支持多轨定时、路径运动、轮廓渐绘、局部聚焦、跟随标注、遮罩与逐帧缓存。制备端需自备 GSAP 3.15.0 和两项插件，设置 `GSAP_DIST` 并指定或自动查找 Chrome。无动效项目与冻结后的合成端无需浏览器和 GSAP。
 
 ## 安装
 

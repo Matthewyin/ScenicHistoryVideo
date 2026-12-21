@@ -155,6 +155,15 @@ def main(args):
             files=[s[k] for k in ("file","second","mask") if s.get(k)]+s.get("inputs",[])
             if s["id"] in decisions:
                 files+=decisions[s["id"]]
+            if "motion" in s:
+                from .render import motion_module
+                from .assets import registered
+                layer=motion_module()
+                motion_files=layer.bind(s,"scenic")
+                files+=motion_files
+                data["motion_sha256"]=digest(layer.__file__)
+                for path in motion_files:
+                    registered(local(path))
             if s["kind"]=="custom":
                 files.append("custom.py")
             if s["kind"]=="map":

@@ -1,4 +1,4 @@
-"""本机签核与防重复。生产调用停用，离线替身仅由测试注入。"""
+"""本机签核与防重复。真实调用只走受核版本的远端入口。"""
 import base64
 import hashlib
 import json
@@ -41,7 +41,7 @@ def validate(plan):
     return still
 
 
-def verify_media(path,mode,frame=None,duration=None):
+def verify_media(path,mode,frame=None,duration=None,*,size=None):
     if mode=="t2i":
         from PIL import Image
         with Image.open(path) as im:
@@ -55,6 +55,8 @@ def verify_media(path,mode,frame=None,duration=None):
         meta=json.loads(subprocess.check_output([PROBE,"-v","error","-show_streams","-of","json",path]))
         videos=[s for s in meta["streams"] if s["codec_type"]=="video"]
         need(len(videos)==1 and videos[0]["height"]>videos[0]["width"] and float(videos[0]["duration"])>0,"视频结果无效")
+        if size:
+            need((videos[0]["width"],videos[0]["height"])==size,"视频尺寸不符")
         cmd=[FF,"-nostdin","-v","error","-xerror","-err_detect","explode","-i",str(path),"-an","-vf","scale=72:128","-fps_mode","passthrough","-f","rawvideo","-pix_fmt","rgb24","-"]
         result=subprocess.run(cmd,capture_output=True)
         size=72*128*3
@@ -176,11 +178,18 @@ def read_plan():
 
 
 def main(args):
-    if args.action in ("image","video","recover"):
-        from .flow_node import admission
-        admission("0.120.0","t2i" if args.action=="image" else "i2v")
-    elif args.action not in ("legacy","reuse"):
-        raise ValueError("0.120.0 缺经实证的账户身份、原单恢复及静图硬限额，生产关闭，禁止重发")
+    risk=getattr(args,"agent_centric",False)
+    need(not risk or args.action=="video","新版编辑器只用于新视频单")
+    if args.action in ("image","video","recover","risk","revoke"):
+        from .flow_node import LIVE
+        from .flow_video import execute as run
+        need(local("research/flow.json").is_file(),"缺少已批计划，生产关闭")
+        plan=read_plan()
+        need(plan.get("version")==LIVE,"仅受核版本可用，旧版生产关闭")
+        print(json.dumps(run(plan,args.shot,args.action,agent_centric=risk),ensure_ascii=False))
+        return
+    if args.action not in ("legacy","reuse"):
+        raise ValueError("旧提交接口生产关闭，禁止重发")
     cfg=config()
     if args.action=="legacy":
         need(re.fullmatch(r"[\w-]+",args.shot),"镜号非法")
@@ -203,7 +212,7 @@ def main(args):
     plan=read_plan()
     need(plan.get("account") and plan["slug"]==cfg["slug"]==Path.cwd().name and not cfg.get("fixture"),"仅限本片生产工作区")
     handler=execute
-    if "frames" in plan:
+    if "frames" in plan or plan.get("version")=="0.121.0":
         from .flow_video import execute as handler
     else:
         need(args.action=="reuse","须使用同项目既有首帧计划")
@@ -228,7 +237,7 @@ def verify_release(shot):
         need(plan["slug"]==config()["slug"]==Path.cwd().name,"项目不符")
         job=next(j for j in plan["jobs"] if j["id"]==ident["job"])
         handler=execute
-        if "frames" in plan:
+        if "frames" in plan or plan.get("version")=="0.121.0":
             from .flow_video import execute as handler
         receipt=handler(plan,ident["job"],"check")
         need(ident["receipt"]==key(receipt) and key(job["history"])==ident["history"]

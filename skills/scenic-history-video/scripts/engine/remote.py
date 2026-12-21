@@ -206,8 +206,13 @@ def push_inputs(items,cfg):
 
         names=dict.fromkeys(items)
         need(sum(name.startswith("bgm/") for name in names)<=1,"每次只允许单曲实体")
-        files={name:allowed(name,freeze=freeze) for name in names}
-        verify_transfer(files,cfg)
+        files={}
+        for name in names:
+            try:
+                files[name]=allowed(name,freeze=freeze)
+            except ValueError as error:
+                raise ValueError(f"{name} 校验失败：{error}") from error
+        project_files=files.copy()
         runtime = ["scenic.py","qc_video_master.py","engine/common.py","engine/plan.py",
                    "engine/audio.py","engine/assets.py","engine/render.py","engine/master.py"]
         public = []
@@ -216,7 +221,7 @@ def push_inputs(items,cfg):
         else:
             runtime.extend(["engine/maps.py","engine/osm.py","engine/sandbox.py","engine/gongbi.py","engine/props.py","engine/scene.py"])
             runtime.extend(["engine/"+name+".py" for name in ("v23plan","v23render","v23master","proof","director","diorama","stage","pathcheck","release")])
-            public = ["scripts/project.py","templates/design-tokens.json","templates/render-manifest.json"]
+            public = ["scripts/project.py","scripts/motion_layer.py","scripts/motion_transfer.py","templates/design-tokens.json","templates/render-manifest.json"]
         for name in runtime:
             need((SCRIPTS/name).is_file(),"引擎文件缺失")
             dest="runtime/skills/scenic/scripts/"+name
@@ -224,6 +229,11 @@ def push_inputs(items,cfg):
         for name in public:
             dest="runtime/references/video-production/"+name
             files[dest]=freeze(dest,PUBLIC/name)
+        if "render-manifest.json" in files and "archival_version" not in cfg:
+            import runpy
+            verify=runpy.run_path(str(PUBLIC/"scripts/motion_transfer.py"))["verify"]
+            verify("scenic",read(files["render-manifest.json"]),files)
+        verify_transfer(project_files,cfg)
         for name,path in files.items():
             before=identities[name]
             now=path.lstat()

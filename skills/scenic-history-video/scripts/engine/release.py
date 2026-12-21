@@ -32,7 +32,18 @@ def check_use(shot):
         need(doc.get("order") and doc.get("account") and doc.get("profile") and doc.get("project")
              and doc.get("media_id") and doc.get("model") and doc.get("history")==key(shot["history"])
              and (shot["kind"]!="video" or re.fullmatch("[0-9a-f]{64}",doc.get("frame") or "")),"生成物原单或首帧证据不完整")
-        if shot["kind"]=="video":
+        if doc.get("version")=="0.121.0":
+            need(doc.get("purpose")=="production" and doc["state"]=="done" and doc["order"]==doc["media_id"]
+                 and doc["catalog"]["project_id"]==doc["project"] and doc["catalog"]["media_id"]==doc["media_id"]
+                 and doc["before"]-doc["after"]==doc["spent"]<=doc["max_credits"],"非生产原单或目录不符")
+            if shot["kind"]=="video":
+                need(doc["frame_id"] and doc["server"]["request"]["mode"]=="i2v" and
+                     doc["server"]["quoted_credits"]==doc["spent"] and
+                     doc["server"].get("project_id",doc["project"])==doc["project"] and
+                     doc["server"].get("initial_frame",doc["frame_id"])==doc["frame_id"],"首帧或计费记录冲突")
+            else:
+                need((doc["server"].get("project_id")==doc["project"] or doc["catalog"].get("model")=="BELUGA_THINKING_MED") and doc["model"]=="nano-3","静图记录冲突")
+        elif shot["kind"]=="video":
             need(doc.get("state")=="done" and doc.get("frame_id") and doc.get("server")==
                  {"project_id":doc["project"],"initial_frame":doc["frame_id"]} and doc["order"]==doc["media_id"],
                  "视频原单未核实服务端项目及首帧")

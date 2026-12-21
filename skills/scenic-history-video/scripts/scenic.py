@@ -5,7 +5,7 @@ import importlib
 import sys
 from engine.common import local
 
-VERSION = "2.3.4"
+VERSION = "2.3.7"
 
 sys.dont_write_bytecode = True
 
@@ -20,8 +20,9 @@ def main():
     p.add_argument("--rows",default="research/forecast.json")
     p.add_argument("--out",default="口播稿-分镜.md")
     p = sub.add_parser("flow")
-    p.add_argument("action",choices=["submit","audit","image","video","recover","reuse","legacy"])
+    p.add_argument("action",choices=["risk","revoke","submit","audit","image","video","recover","reuse","legacy"])
     p.add_argument("shot")
+    p.add_argument("--agent-centric",action="store_true",help="仅视频，要求逐单限时风险批准")
     p = sub.add_parser("voice")
     p.add_argument("--redo", help="重合成一个 seg_XX")
     p = sub.add_parser("assets")
@@ -66,6 +67,10 @@ def main():
                 old=read("render-manifest.json")
                 if old.get("chunks") and not getattr(args,"revise",False):
                     need(bool(directed)==bool(old.get("directed")),"不可跳过分镜检查")
+                if stage in ("render","master"):
+                    import runpy
+                    from engine.common import PUBLIC
+                    runpy.run_path(str(PUBLIC/"scripts/motion_transfer.py"))["verify"]("scenic",old)
             if directed:
                 stage="v23"+stage
         importlib.import_module("engine." + stage).main(args)

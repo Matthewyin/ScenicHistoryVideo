@@ -2,3 +2,5 @@
 __pycache__/
 *.pyc
 evals/
+
+fixtures-index/

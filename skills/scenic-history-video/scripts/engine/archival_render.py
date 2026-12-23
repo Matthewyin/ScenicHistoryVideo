@@ -218,7 +218,7 @@ def render(plan, target, start, end, samples=False):
 
 def watermark(plan, folder, clean, wm):
     layer = Image.new("RGBA", (1080,1920))
-    text = plan["brand"].get("watermark", "@"+plan["brand"].get("account", "和二咪一起逛北京"))
+    text = plan["brand"].get("watermark", "@"+plan["brand"].get("account", "项目账号"))
     label(layer,(1037,234),text,font("LxgwWenKai-Regular.ttf",33),(645,208,1040,260),
           plan["colors"]["subtitle"]+"AC", plan["colors"]["outline"]+"70",1,"rm")
     layer.save(folder/"watermark.png")

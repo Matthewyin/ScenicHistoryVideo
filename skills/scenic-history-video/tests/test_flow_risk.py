@@ -200,11 +200,15 @@ class Risk(unittest.TestCase):
         self.assertFalse(Path("calls").exists())
 
     def test_expired(self):
+        self.assertEqual(self.terms["expires_at"]-self.terms["issued_at"],1800)
         now=int(time.time())
-        for start,end in ((now-301,now-1),(now+60,now+120),(now,now+301)):
+        for start,end in ((now-1800,now-1),(now-301,now-1),(now+60,now+120),(now,now+1801)):
             self.sign(issued_at=start,expires_at=end)
-            self.entry("video","V","--agent-centric",error="ValueError")
+            self.entry("video","V","--agent-centric",error="三十分钟")
         self.assertFalse(Path("calls").exists())
+        # 超过旧 300s 但处于 1800s（30 分钟）窗口内的合法风险授权正常放行
+        self.sign(issued_at=now-600,expires_at=now+1200)
+        self.assertEqual(self.entry("video","V","--agent-centric")["state"],"done")
 
     def refusal(self,cause):
         self.sign()
@@ -291,7 +295,10 @@ class Risk(unittest.TestCase):
         grant.update(reference="a"*64,signature=common.key(["sample","flow-risk-V",terms]))
         job=self.plan["jobs"][1]
         flow_node.validate_risk(grant,bound,job)
-        with unittest.mock.patch.object(flow_node.time,"time",return_value=now+301),self.assertRaises(ValueError):
+        with unittest.mock.patch.object(flow_node.time,"time",return_value=terms["issued_at"]+1799):
             flow_node.validate_risk(grant,bound,job)
+        for bad_now in (terms["expires_at"],now+1801):
+            with unittest.mock.patch.object(flow_node.time,"time",return_value=bad_now),self.assertRaises(ValueError):
+                flow_node.validate_risk(grant,bound,job)
         with self.assertRaises(ValueError):
             flow_node.validate_risk(grant,bound,dict(job,prompt="different"))

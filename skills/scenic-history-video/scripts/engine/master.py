@@ -49,7 +49,7 @@ def watermark(cfg,master,wm,folder):
     box=design["safe"]["watermark"]
     face=font(brand.get("brush","LxgwWenKai-Regular.ttf"),brand.get("watermark_size",33))
     need(digest(face.path)==read(MANIFEST)["tools"]["watermark_font"],"水印字体已变化，重新核对派生版")
-    text=brand.get("watermark","@"+brand.get("account","和二咪一起逛北京"))
+    text=brand.get("watermark","@"+brand.get("account","项目账号"))
     label(im,(box[2]-3,(box[1]+box[3])//2),text,face,box,design["colors"]["subtitle"]+"AC",design["colors"]["outline"]+"70",1,"rm")
     im.save(folder/"watermark.png")
     ranges=brand.get("hide",[])+[[s["start"],s["end"]] for s in cfg["shots"] if s.get("hide_watermark") or s.get("original_audio")]

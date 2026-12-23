@@ -171,13 +171,15 @@ def native_plan(plan,ident,action):
     scope={k:plan[k] for k in ("account","slug","project","profile","version")}
     validation=plan["purpose"]=="validation"
     jobs=plan["jobs"]
-    need(plan["slug"]==cfg["slug"]==Path.cwd().name and not cfg.get("fixture") and
+    i2v=[j for j in jobs if j.get("mode")!="t2i"]
+    need(plan["version"]==flow_node.LIVE and plan["slug"]==cfg["slug"]==Path.cwd().name and not cfg.get("fixture") and
          re.fullmatch(r"[a-z0-9-]+",plan["slug"]) and flow_node.uuid(plan["project"]) and
          all(re.fullmatch("[0-9a-f]{64}",plan[k]) for k in ("account","profile")) and
          set(plan)==set(scope)|{"account_cap","budget","limit","purpose","jobs"}|(set() if validation else {"commercial","generation_allowed"}) and
          all(type(plan[k])==int for k in ("account_cap","budget","limit")) and
-         0<len(jobs)==len({j["id"] for j in jobs})==len({(j["mode"],j["shot"]) for j in jobs})<=plan["limit"]
-         and sum(j["quote"] for j in jobs)<=plan["budget"]<=plan["account_cap"],"计划、次数或预算不符")
+         0<len(jobs)==len({j["id"] for j in jobs})<=plan["limit"] and
+         len(i2v)==len({j.get("shot") for j in i2v}) and
+         sum(j["quote"] for j in jobs)<=plan["budget"]<=plan["account_cap"],"计划、次数或预算不符")
     if validation:
         need(cfg==dict(slug=plan["slug"],purpose="validation") and action in ("image","video","recover","source")
              and plan["limit"]==len(jobs)==2 and [j["mode"] for j in jobs]==["t2i","i2v"]
@@ -198,7 +200,9 @@ def native_plan(plan,ident,action):
              j["prompt"].strip() and not re.search(r"https?://|/Users/|/Volumes/|sk-|password|api.key|token|cookie|[@\r\n\x00]",j["prompt"],re.I),
              "任务字段、数量或提示不符")
         if image:
-            need(j["model"]=="nano-3" and j["quote"]==0,"仅限日配额单图")
+            need(j["model"]=="nano-3" and j["quote"]==0 and
+                 (j["shot"] not in still or not validation and still[j["shot"]]["history"]==j["history"]),
+                 "仅限日配额单图")
             still[j["shot"]]=j
         else:
             need(j["mode"]=="i2v" and j["shot"] in still and still[j["shot"]]["history"]==j["history"]
@@ -207,7 +211,8 @@ def native_plan(plan,ident,action):
                   (j["model"]=="veo-lite" and j["duration"] in (4,6,8) and j["resolution"]=="default")),
                  "模型、时长或同镜首图不符")
     job=next((j for j in jobs if j["id"]==ident),None)
-    need(job and action in (("image" if job["mode"]=="t2i" else "video"),"recover","reuse","check","source"),"模式或编号不符")
+    need(job and (job["mode"]!="t2i" or still[job["shot"]]==job) and
+         action in (("image" if job["mode"]=="t2i" else "video"),"recover","reuse","check","source"),"模式或编号不符")
     def original(j):
         doc=execute(plan,j["id"],"source")
         verify_media(local(doc["path"]),"t2i")
@@ -232,7 +237,7 @@ def risk_decision(plan,ident,binding,job,action):
     name="flow-risk-"+ident
     if action=="risk":
         start=int(time.time())
-        return flow_node.risk_terms(binding,job,ident,key(plan),start,start+300)
+        return flow_node.risk_terms(binding,job,ident,key(plan),start,start+1800)
     terms=read(local(f"reviews/{name}.json"))
     issued,end=terms["issued_at"],terms["expires_at"]
     need(key(terms)==key(flow_node.risk_terms(binding,job,ident,key(plan),issued,end)),"风险批准与当前委托不符")
@@ -244,8 +249,8 @@ def risk_decision(plan,ident,binding,job,action):
     grant=dict(job_id=ident,plan=key(plan),issued_at=issued,expires_at=end,
                reference=flow_node.fingerprint(reference),signature=signed["signature"])
     if action!="revoke":
-        need(type(issued)==type(end)==int and 0<end-issued<=300 and issued<=time.time()<end,
-             "单次风险授权未生效、已过期或有效期超过五分钟")
+        need(type(issued)==type(end)==int and 0<end-issued<=1800 and issued<=time.time()<end,
+             "单次风险授权未生效、已过期或有效期超过三十分钟")
         flow_node.validate_risk(grant,binding,job)
     return grant
 
@@ -281,18 +286,33 @@ def execute(plan,ident,action,*,agent_centric=False):
         need(action=="source" or not pending or pending[0]==ident,"原单未决，禁止新增")
         stored=db.execute("SELECT identity,state,receipt FROM videos WHERE id=?",(ident,)).fetchone()
         recovering=bool(stored and stored[1]!="not_sent")
-        expires=time.time()+300 if live else quotation(scope,job,frame,identity,not recovering)
+        expires=time.time()+1800 if live else quotation(scope,job,frame,identity,not recovering)
         if row:
             old=flow_node.distinct(row[0])
+            added=jobs[len(old["jobs"]):]
+            prior={j["shot"] for j in old["jobs"] if j["mode"]=="t2i"} if live and plan["purpose"]=="production" else set()
+            replaced=bool(added) and all(j["mode"]=="t2i" and j["model"]=="nano-3" and j["quote"]==0 and j["shot"] in prior for j in added)
             need(key(old)==key(plan) or not pending and len(jobs)>len(old["jobs"]) and
-                 key(dict(plan,jobs=jobs[:len(old["jobs"])],**({} if live else dict(frames=frames[:len(old["frames"])]))))==key(old),
+                 (key(dict(plan,jobs=jobs[:len(old["jobs"])],**({} if live else dict(frames=frames[:len(old["frames"])]))))==key(old) or
+                  replaced and 0<plan["limit"]-old["limit"]<=len(added) and
+                  key(dict(plan,limit=old["limit"],jobs=jobs[:len(old["jobs"])]))==key(old)),
                  "仅可重审后在原额度内追加")
+        if image and not recovering:
+            need(all(db.execute("SELECT state FROM videos WHERE id=?",(p["id"],)).fetchone()==("done",)
+                     for p in jobs if p["mode"]=="t2i" and p["shot"]==job["shot"] and p["id"]!=ident),
+                 "旧首图未完成，禁止新增同镜替换单")
         need(not recovering or identity==stored[0],"原单身份冲突")
+        previous=flow_node.distinct(stored[2]) if recovering and stored[2] else None
         if live:
             scope.pop("purpose")
+        recorded_limit=plan["limit"]
+        if previous and live and plan["purpose"]=="production" and type(previous.get("limit"))==int:
+            limits={flow_node.distinct(r[0]).get("limit") for r in db.execute("SELECT body FROM plans")}
+            if previous["limit"] in limits and previous["limit"]<=plan["limit"]:
+                recorded_limit=previous["limit"]
         server={"project_id":scope["project"],"initial_frame":frame.get("media_id")}
         expected=dict(scope,shot=job["shot"],identity=identity,frame_id=frame.get("media_id"),frame_sha256=frame.get("sha256"),
-                      cap=plan["account_cap"],budget=plan["budget"],limit=plan["limit"])
+                      cap=plan["account_cap"],budget=plan["budget"],limit=recorded_limit)
         binding=dict(expected,model=job["model"],duration=job.get("duration"))
         db.execute("CREATE TABLE IF NOT EXISTS risk_decisions(reference TEXT PRIMARY KEY,identity TEXT,grant TEXT,state TEXT)")
         grant=None
@@ -355,7 +375,6 @@ def execute(plan,ident,action,*,agent_centric=False):
         def final(doc):
             return dict(doc,path=str(out),frame=frame.get("sha256"),job=key(job),history=key(job["history"]),
                         spent=doc["before"]-doc["after"],**(dict(purpose=plan["purpose"],max_credits=job["quote"]) if live else {}))
-        previous=flow_node.distinct(stored[2]) if recovering and stored[2] else None
         if live and recovering and stored[1]=="disputed":
             raise ValueError("原单报价与余额差冲突，禁止重发或覆盖原记录")
         if live and recovering and stored[1]=="refused":

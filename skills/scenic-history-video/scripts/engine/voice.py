@@ -389,7 +389,8 @@ def main(args):
                 obj = json.loads(line)
                 need("error" not in obj, "对齐服务报错")
                 items.extend(obj.get("items",[obj] if "start_time" in obj else []))
-            ratio = difflib.SequenceMatcher(None,normalize_zh_for_cmp(text),normalize_zh_for_cmp(asr)).ratio()
+            # 将 ASR 输出的阿拉伯年份同步展开为中文读法，避免与 spoken(text) 对比时因数字写法差异误判
+            ratio = difflib.SequenceMatcher(None,normalize_zh_for_cmp(text),normalize_zh_for_cmp(spoken(asr,readings))).ratio()
             need(items and asr, "缺少转写或字级时间")
             result=dict(asr=asr,ratio=ratio,items=items,sha256=digest(wav))
         else:

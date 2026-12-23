@@ -5,6 +5,8 @@
 | 何时用 | 使用哪份记录 |
 | --- | --- |
 | 立项或继承项目 | [设计参数](design-tokens.md) · [初始化与检查命令](scripts/project.py) |
+| 新立项的完整制作 | [新片制作补充流程与命令](reel.md) |
+| 成片通过并获准存草稿 | [双平台草稿](platform-drafts.md) |
 | 固定输入、跨机渲染 | [复现与远端分工](reproducibility.md) |
 | 分镜或获批派发 | [镜头和任务书](shot-contract.md) |
 | 按镜选用动效 | [离线制备与合成](motion.md) |

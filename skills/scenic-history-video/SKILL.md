@@ -1,6 +1,6 @@
 ---
 name: scenic-history-video
-description: 策划和制作景点历史、古建与人文地理科普短视频。适用于按地名或白塔、城门系列做一期，挖掘文化与集体记忆、设计老照片互动、联动往期、从评论中挖掘新选题、比较叙事方案和开场，撰写口播、核验历史画面，单独补做无口播老照片短片，或完成配音、地图、三维沙盘、分段渲染、封面发布稿与公众号老照片贴图草稿。
+description: 策划和制作景点历史、古建与人文地理科普短视频。适用于按地名或白塔、城门系列做一期，挖掘文化与集体记忆、设计老照片互动、联动往期、从评论中挖掘新选题、比较叙事方案和开场，撰写口播、核验历史画面，单独补做无口播老照片短片，或完成配音、地图、三维沙盘、分段渲染、封面发布稿、公众号老照片贴图草稿及审核后的视频号和小红书视频草稿。
 ---
 
 # 景点历史科普视频全链路（Scenic History Video）
@@ -19,11 +19,18 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 
 先读当前阶段分册里的命令。统一入口 [scripts/scenic.py](scripts/scenic.py) 在本片目录运行，按需加载 [引擎模块](scripts/engine)。各审批点先按 [送审与证据](README.md#送审与证据) 绑定原始决定和本版文件。部署、回归与迁移见同页。新片补全初始化的 scenic.json，旧版字段见 [续制配置](examples/scenic.json)，专属镜头放本片 `custom.py`。正片的原初始化、独立审核、选声、样张、逐段确认、版本保护、微信本地整理和终审门禁继续生效。禁止用测试模式制作生产片。
 
+### 仅升级后新立项的完整制作
+
+按[新片制作补充流程](references/video-production/reel.md)在原节点运行 [reel.py](references/video-production/scripts/reel.py)。在制、冻结、续作、旧片补做及单项任务沿旧流程，不迁移、不补审。
+- 立项 find 同类案例、实耗、可复用视听素材及获准反馈。Step 1.5 写情绪、三个记忆点、开场、高潮与留白。批量前用代表镜定调。城门用全景、建筑细节和历史故事。历史复原先查档案与许可，再跑 frames，gflow 只走原逐单许可和实时核价的同项目首图，双帧仅规划。
+- 用本片参数和分镜，草案期有配乐才按需 timing，只调自由窗。mix 预演核对事件与口播避让。Stage 3.2 将代表镜 tone、全片 board 和低成本动态预演一并送原审看，保持 3–7 张样张。Step 4 每章单独冻结、并审、用户逐段放行，前段未过绝不启动下段。
+- 原适用节点按已批分工 freeze 同版，工程和审美各自独立，经理 check 合并意见，执行返修。保留原跨厂商选型审批、预算、独立终审和用户确认，不增加用户审看。Step 6 在原主题、优设标题黑和系列题签下用 covers 重排 3:4、4:3、16:9，实看缩略图，不扩大发布范围。收尾 archive 并 find 回查。独立老照片短片只用 archival 自动核对选片原件、分镜、时长与系列版式，古建和相关空间为主体。只确认选片和成品封面两次，中间全自动，不定调送审、不派独审、不并审、不生成、不改自动配乐和原成图。公众号贴图独立照旧。
+
 ### 制作时按阶段查阅
 
 用户当前指令优先于 Skill。原初始化命令同时建立[本片设计参数](references/video-production/design-tokens.md)、`render-manifest.json`、`DECISIONS.md`、`HANDOFF.md`，已存在的文件保留。只做咨询、考证或文案时无需初始化。Step 1–4 用事实编号串起出处、口播、词点、地图锚点和成片帧。每段确认绑定实际审看的版本，变更只重审受影响部分。
 
-**可选 GSAP 动效 1.0**　正片 Step 3 锁轴后给 scenic.json 的目标镜加 motion。定位镜沿用地图图钉与核准折线，原貌镜只叠可核实的指示，不改原照。沿用原 plan、样张、逐章 domcheck、实帧取证与总装。老照片短片及 gflow 逐单授权照旧。将 S 指向本技能目录，在片内运行 `python3 -B "$S/scripts/motion.py" assets/move.json`，见[七项动效、适用边界和复验命令](references/video-production/motion.md)。未选镜头不填该字段。
+**可选 GSAP 动效 1.0**　正片 Step 3 锁轴后给 scenic.json 的目标镜加 motion。定位镜沿用地图图钉与核准折线，原貌镜只叠可核实的指示，不改原照。沿用原 plan、样张、逐章 domcheck、实帧取证与总装。老照片短片及 gflow 逐单授权照旧。将 S 指向本技能目录，在片内运行 `python3 -B "$S/scripts/motion.py assets/move.json`，见[七项动效、适用边界和复验命令](references/video-production/motion.md)。未选镜头不填该字段。
 
 按需查[公共规范](references/video-production/README.md)。分镜或获批派发时补齐[任务书](references/video-production/shot-contract.md)，跨机装配前[冻结输入](references/video-production/reproducibility.md)，分段与续渲前[检查清单](references/video-production/render-manifest.md)，送审时[分级复检](references/video-production/review-protocol.md)，切换阶段或中断时[记录决定与恢复点](references/video-production/handoff.md)。沿用本流程的预算、审批和审核分工。
 
@@ -36,7 +43,7 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 - **正片配音选择**：每部有旁白的新片开工先问「本片旁白用人声还是 AI声？」本次请求已明确类别时直接采用。收到「人声」或「AI声」后，在工作区根目录运行 `python3 <skill-dir>/scripts/pick_voice.py "<已确认类别>"`。脚本从 `tts-voice-library/<类别>/` 的直属合格样本中等概率抽取一条。将返回的相对路径记入 `research/资料阶段计划.md`，同一部片的分段、续作和返修沿用该记录。
 - **音频声道**：TTS 克隆参考使用 **24 kHz、16 位 PCM、单声道 WAV**，配同名 UTF-8 逐字稿。有声成片统一输出 **48 kHz AAC 立体声（2 声道）**，旁白居中，配乐及环境声保留原有的左右声场。
 - **成片硬规格**：`1080×1920`（`9:16`），严格 CFR **`30 fps`（`30/1`）**，`h264 yuv420p tv/bt709/bt709/bt709`，`AAC 48000 Hz stereo`，整轨两遍线性 `loudnorm` 至 `EBU R128 -14.0 ± 0.5 LUFS`、`True Peak ≤ -1.0 dBTP`、`LRA 3.5–7.0 LU`。
-- **默认水印**：`@和二咪一起逛北京`，半透明可商用免费艺术字体（如霞鹜文楷 `LxgwWenKai`），置于顶栏右上 **`x: 645..1040, y: 208..260`**（单镜净空，Step 5 在干净母版之上单独压制并支持插片时段动态避让）。
+- **默认水印**：`@项目账号`，半透明可商用免费艺术字体（如霞鹜文楷 `LxgwWenKai`），置于顶栏右上 **`x: 645..1040, y: 208..260`**（单镜净空，Step 5 在干净母版之上单独压制并支持插片时段动态避让）。
 - **本机与远端算力分离**：读取工作区 `.env` 与 `AGENTS.md`（零硬编码私有 IP/密钥）；外置公版库检索、口播定稿、照片净边打码、**所有云端 API 请求（云端 API Key 严禁外传远端）**、各阶段目视审核、用户拍板与 Step 6 封面文案留在本机；当配置了 `REMOTE_COMPUTE_SSH` 时，常驻 TTS/ASR、Blender 工笔 3D、OSM 三层 LOD 栅格化、视频清洗、Step 4 分段渲染与 Step 5 无损总装迁往远端执行（**严禁擅自本机装 Blender 或将 3D 沙盘降级为 2D 纸片动画**），启用时读取 [opt-remote-compute.md](./references/opt-remote-compute.md)。仅在本片明确授权后，通过[远端既有 gflow](references/director.md#gflow-准入与复用)核账、生成日配额单图或同项目首帧视频。新版编辑器默认关闭，按[逐单风险批准](references/director.md#新版编辑器逐单风险批准)另签限时委托后只允许本次视频调用。结果不明只查原单。
 - **跨 Provider 异构盲审与派发前人工审批**：技能内不预设固定宿主、模型或推理强度；Step 1 一审、Step 2 二审（满足**“执笔 ≠ 一审 ≠ 二审”**三方底层 Provider 家族异构）、Step 3 ④ 路三维子 Agent 与 Stage 3.2 独立视觉盲审，**每次派发前均须实时拉取可用模型并停下交用户人工确认（严禁自动选型、静默派发或同模型自审）**，统一遵循 [orchestration-and-audit.md](./references/orchestration-and-audit.md)。
 
@@ -74,10 +81,11 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 | **古建完整制作 Step 1、1.5、5.5、6 或单补老照片短片** | [references/archival-video.md](./references/archival-video.md) | `archival import · plan · selection · run · publish` |
 | **Step 6 三层标题、A–H 封面与发布文案包** | [references/step6-cover-and-publish.md](./references/step6-cover-and-publish.md) | [scripts/check_subtitles_and_copy.py](./scripts/check_subtitles_and_copy.py)  · `cover` |
 | **Step 1、3–5 登记老照，终审后生成公众号贴图** | [references/wechat-photos.md](./references/wechat-photos.md) | [scripts/wechat_photos.py](./scripts/wechat_photos.py) |
+| **Step 7 视频号和小红书草稿箱** | [双平台视频草稿](references/video-production/platform-drafts.md) | 本机 `$ego-browser` |
 
 ---
 
-## 标准状态机与阶段门禁（Phase 0 + Step 1–6）
+## 标准状态机与阶段门禁（Phase 0 + Step 1–7）
 
 ### Phase 0：立项与目录初始化
 1. 与用户确认选题范围、景点清单、**成片档位**（`slice 60–90s` / `standard 2.5–3.5min` / `deep 4–5min`）及短名 `<project-slug>`。
@@ -122,5 +130,11 @@ description: 策划和制作景点历史、古建与人文地理科普短视频�
 - 古建交付两套标题、封面、平台正文和置顶草稿。下列 A–H、旁白字幕与正片发布包要求用于正片。短片按专册使用真实老照片和“老照片里的某城”系列字，独立写入发布稿标记区，保护正片、人工文字和微信区。
 - **门禁 1（先拍板标题）**：产出互补不重复的三层标题（封面主标 `8–12` 字单点信号色切词 / 视频号 `≤ 16` 字 / 小红书 `≤ 20` 字），跑 `check_subtitles_and_copy.py copy` 实核字数与禁词，交用户拍板锁定封面主标。
 - **门禁 2（确认风格再出 `3:4` 封面）**：按“已定主标钩子 × 现有最佳素材”从 `A–H` 母版池推荐 `1` 主推 + `2` 备选供用户确认；A–H 主标统一以本机优设标题黑（`YouSheBiaoTiHei`）合成（AI 底图必留 `*-raw.png`、现代实景人脸车牌打码、手书碑刻裁 `3–5` 行像素级嵌回），通过 `240–320px` 双列缩略可读性目检。
-- **最终交付**：汇总含 Step 1 核实官方门牌地址且过禁词脚本的小红书正文包、`3:4` 封面、三层标题、水印版/无水印母版与 `.srt` 可点击路径清单。 在项目根 `发布稿.md` 保留已生成的贴图标题和文案，补齐其他平台内容及分平台置顶评论草稿，互动只写在贴图标记外。附老照片目录、数量和草稿核验状态。
+- **本地交付**：汇总含 Step 1 核实官方门牌地址且过禁词脚本的小红书正文包、`3:4` 封面、三层标题、水印版/无水印母版与 `.srt` 可点击路径清单。 在项目根 `发布稿.md` 保留已生成的贴图标题和文案，补齐其他平台内容及分平台置顶评论草稿，互动只写在贴图标记外。附老照片目录、数量和草稿核验状态。
 - **按需复盘**。有已授权的评论或数据时，按[互动分册](./references/audience-memory.md)评估参与情况，筛选待核线索带回下期 Step 1。未获授权不代发、不置顶。
+
+### Step 7 视频号和小红书草稿箱
+
+完整制作按作品分别放行。正片须有本版 Step 5 独立终审 `PASS` 和 Step 6 定稿，默认取已验收的水印版。老照片短片须通过选片、双版机检和成品封面确认，执行 `archival publish` 本地定稿后用 `archival final` 核验。沿用原两次确认，单补短片不要求正片通过。
+
+每支片只取自己的成品封面和 `发布稿.md` 对应区，短片两端保留完整署名。按[双平台视频草稿](references/video-production/platform-drafts.md)调用本机 `$ego-browser`，新建工作区，登录并核对两个账号，分别保存草稿并回读。禁止公开或定时发布。公众号贴图按 Step 5 独立办理，不计入视频草稿。

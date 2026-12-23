@@ -1,15 +1,19 @@
 """本机核对来源与隐私，视频转码只在生产节点执行。"""
 import csv
+import hashlib
 import json
+import math
 import re
+import stat
 import subprocess
 import unicodedata
 import tempfile
 import shutil
 import os
 from pathlib import Path
+import numpy as np
 from PIL import Image,ImageChops,ImageDraw,ImageOps
-from .common import key, config, env, read, save, local, digest, record, need, ff, PROBE
+from .common import FF, approval, key, config, env, read, save, local, digest, record, need, ff, PROBE
 
 
 def catalog(terms=None,paths=None):
@@ -218,30 +222,193 @@ def prepare(items):
         commit_photos(stage,outputs,previous)
 
 
+def parse_rate(text):
+    num,_,den=str(text or "").partition("/")
+    need(num.isdigit() and den.isdigit() and int(num)>0 and int(den)>0,"视频帧率无效")
+    return int(num)/int(den)
+
+
+def probe_mp4_video(path):
+    need(path.suffix==".mp4" and not path.is_symlink() and path.is_file(),"Flow 视频须为普通 mp4 文件")
+    info=json.loads(subprocess.check_output([PROBE,"-v","error","-show_streams","-show_format","-show_chapters","-of","json",path]))
+    streams=info.get("streams") or []
+    need(streams and not info.get("chapters") and "mp4" in info.get("format",{}).get("format_name","").split(","),
+         "容器格式或章节元数据非法")
+    kinds=[s.get("codec_type") for s in streams]
+    need(kinds.count("video")==1 and kinds.count("audio")<=1 and
+         all(s.get("codec_type") in ("audio","video") and not s.get("disposition",{}).get("attached_pic") for s in streams),
+         "音视频流与文件类别不符")
+    v=next(s for s in streams if s["codec_type"]=="video")
+    width,height=int(v.get("width",0)),int(v.get("height",0))
+    duration=float(v.get("duration") or info["format"].get("duration") or 0)
+    nb_frames=int(v.get("nb_frames") or 0)
+    avg_fps=parse_rate(v.get("avg_frame_rate"))
+    r_fps=parse_rate(v.get("r_frame_rate"))
+    need(width>0 and height>0 and duration>0 and nb_frames>0,"视频尺寸、时长或帧数无效")
+    return width,height,duration,nb_frames,avg_fps,r_fps
+
+
+def decode_rgb_frames(path,expected_frames):
+    size=72*128*3
+    res=subprocess.run([FF,"-nostdin","-v","error","-xerror","-err_detect","explode","-i",str(path),
+                        "-an","-vf","scale=72:128","-fps_mode","passthrough","-f","rawvideo","-pix_fmt","rgb24","-"],
+                       capture_output=True)
+    need(res.returncode==0 and len(res.stdout)==expected_frames*size,"视频解码或帧数异常")
+    return np.frombuffer(res.stdout,dtype=np.uint8).reshape(expected_frames,72*128,3).astype(np.int16)
+
+
+def frame_timestamps(path,expected_frames):
+    out=subprocess.check_output([PROBE,"-v","error","-select_streams","v:0",
+                                 "-show_entries","frame=best_effort_timestamp_time","-of","csv=p=0",path],text=True)
+    values=[]
+    for line in out.splitlines():
+        cell=line.split(",")[0].strip()
+        if not cell:
+            continue
+        try:
+            t=float(cell)
+        except ValueError:
+            need(False,"视频帧时间戳不可解析")
+        need(math.isfinite(t),"视频帧时间戳非法")
+        values.append(t)
+    need(len(values)==expected_frames and all(a<b for a,b in zip(values,values[1:])),"视频帧数或单调时间戳异常")
+    base=values[0]
+    return [t-base for t in values]
+
+
+def snapshot_file(source,target,expected_sha):
+    need(isinstance(expected_sha,str) and re.fullmatch("[0-9a-f]{64}",expected_sha),"视频原件未登记或摘要不符")
+    sha=hashlib.sha256()
+    flags=os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)
+    try:
+        fd=os.open(source,flags)
+    except OSError as err:
+        raise ValueError("无法安全打开普通视频原件") from err
+    with os.fdopen(fd,"rb") as src:
+        info=os.fstat(src.fileno())
+        need(stat.S_ISREG(info.st_mode),"视频原件须为普通文件")
+        with target.open("xb") as out:
+            while block:=src.read(1024*1024):
+                sha.update(block)
+                out.write(block)
+        end=os.fstat(src.fileno())
+        need((info.st_size,info.st_ctime_ns)==(end.st_size,end.st_ctime_ns),"读取期间源视频发生变化")
+    need(sha.hexdigest()==expected_sha,"视频原件未登记或摘要不符")
+    target.chmod(0o400)
+    return target
+
+
+def verify_flow_identity(ident,source_sha):
+    from .release import license_scope
+    need(isinstance(ident,dict) and bool(ident),"Flow 原单身份缺失")
+    legacy=ident.get("legacy") is True
+    expected_keys={"shot","sha256","history","receipt","legacy"} if legacy else {"job","shot","sha256","history","receipt"}
+    need(set(ident)==expected_keys and isinstance(ident["shot"],str) and re.fullmatch(r"[\w-]+",ident["shot"]) and
+         (legacy or isinstance(ident["job"],str) and re.fullmatch(r"[\w-]+",ident["job"])) and
+         all(isinstance(ident[k],str) and re.fullmatch("[0-9a-f]{64}",ident[k]) for k in ("sha256","history","receipt")) and
+         ident["sha256"]==source_sha,"Flow 原单身份字段或摘要不符")
+    receipt_path=local(f"reviews/release-{ident['shot']}.json")
+    need(receipt_path.is_file(),"缺少原单脱敏副本")
+    doc=read(receipt_path)
+    need(isinstance(doc,dict) and key(doc)==ident["receipt"],"原单、凭证或历史信息变更")
+    if legacy:
+        actual=doc.get("actual",{})
+        history=doc.get("history",{})
+        license_scope(doc,actual,config())
+        need(isinstance(actual,dict) and isinstance(history,dict) and key(history)==ident["history"] and
+             actual.get("rights") is True and actual.get("approved") is True and actual.get("dispute") is False and
+             doc.get("evidence_sha256") and doc.get("license_record") and
+             all(actual.get(k)==doc.get("expected",{}).get(k) for k in ("shot","period","direction","facts","model","source","frame","sha256","rights")) and
+             all(actual.get(k)==history.get(k) for k in ("period","direction","facts")) and
+             actual.get("shot")==ident["shot"] and actual.get("sha256")==source_sha,"旧档来源或使用范围不符")
+        scope="flow-legacy-"+ident["shot"]
+    else:
+        need(doc.get("shot")==ident["shot"] and doc.get("sha256")==source_sha and doc.get("history")==ident["history"] and
+             doc.get("state")=="done" and doc.get("order") and doc.get("account") and doc.get("profile") and
+             doc.get("project") and doc.get("media_id") and doc.get("model") and
+             re.fullmatch("[0-9a-f]{64}",doc.get("frame") or ""),"生成物原单或首帧证据不完整")
+        if doc.get("version")=="0.121.0":
+            server=doc.get("server",{})
+            catalog_doc=doc.get("catalog",{})
+            need(doc.get("purpose")=="production" and doc["order"]==doc["media_id"] and
+                 catalog_doc.get("project_id")==doc["project"] and catalog_doc.get("media_id")==doc["media_id"] and
+                 all(type(doc.get(k))==int for k in ("before","after","spent","max_credits")) and
+                 doc["before"]-doc["after"]==doc["spent"]<=doc["max_credits"] and
+                 doc.get("frame_id") and server.get("request",{}).get("mode")=="i2v" and
+                 server.get("quoted_credits")==doc["spent"] and
+                 server.get("project_id",doc["project"])==doc["project"] and
+                 server.get("initial_frame",doc["frame_id"])==doc["frame_id"],"非生产原单或计费首帧记录冲突")
+        else:
+            need(doc.get("frame_id") and doc.get("server")=={"project_id":doc["project"],"initial_frame":doc["frame_id"]} and
+                 doc["order"]==doc["media_id"],"视频原单未核实服务端项目及首帧")
+        scope="flow-use-"+ident["job"]
+    approval(scope,doc)
+
+
 def video(item):
     validate_rights(item)
     station={k:item[k] for k in ("route","stop") if k in item}
     need(not station or len(station)==2 and all(isinstance(v,str) and v.strip() for v in station.values()),
          "漫步实景须同时登记路线和站点")
     src,dst=local(item["source"]),local(item["path"])
-    need(src!=dst and dst.suffix==".mp4","视频路径错误")
-    need(src.parts[0]==dst.parts[0]=="assets" and src.is_file() and item.get("source_sha256")==digest(src),"视频原件未登记或摘要不符")
-    check_metadata(src)
+    need(src!=dst and dst.suffix==".mp4" and src.parts[0]==dst.parts[0]=="assets" and not src.is_symlink() and src.is_file(),
+         "视频路径错误")
+    has_flow="flow_identity" in item
+    flow_id=item.get("flow_identity")
+    has_upscale="upscale_source" in item or "upscale_sha256" in item
+    up=None
+    if has_flow:
+        need(src.suffix==".mp4","Flow 原视频须为普通 mp4 文件")
+        verify_flow_identity(flow_id,item.get("source_sha256"))
+        if has_upscale:
+            need("upscale_source" in item and "upscale_sha256" in item and
+                 isinstance(item["upscale_source"],str) and item["upscale_source"].strip() and
+                 isinstance(item["upscale_sha256"],str) and re.fullmatch("[0-9a-f]{64}",item["upscale_sha256"]),
+                 "升格源路径与摘要须成对提供")
+            up=local(item["upscale_source"])
+            need(up.parts[0]=="assets" and str(up)==item["upscale_source"] and up not in (src,dst) and
+                 up.suffix==".mp4" and not up.is_symlink() and up.is_file(),
+                 "升格视频路径或类型不符")
+    else:
+        need(not has_upscale,"非 Flow 视频禁止绑定升格源")
     need(not dst.exists() and not dst.with_suffix(".json").exists(),"目标已存在，请递增文件名")
     dst.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
-        candidate=Path(tmp)/dst.name
-        frames=encode_video(item,src,candidate)
+        snap_dir,out_dir=Path(tmp)/"snap",Path(tmp)/"out"
+        snap_dir.mkdir(mode=0o700)
+        out_dir.mkdir(mode=0o700)
+        snap_src=snapshot_file(src,snap_dir/("src"+src.suffix),item.get("source_sha256"))
+        snap_up=snapshot_file(up,snap_dir/"up.mp4",item["upscale_sha256"]) if up is not None else None
+        encode_src=snap_src
+        if has_flow:
+            sw,sh,sd,sf,savg,sr=probe_mp4_video(snap_src)
+            if snap_up is not None:
+                uw,uh,ud,uf,uavg,ur=probe_mp4_video(snap_up)
+                need((uw,uh)==(1080,1920) and sh>sw>0 and uw>sw and uh>sh and
+                     sf==uf and abs(savg-uavg)<1e-3 and abs(sr-ur)<1e-3 and abs(sd-ud)<.08,
+                     "升格视频分辨率、帧数、帧率或时长与原单不符")
+                ts_src,ts_up=frame_timestamps(snap_src,sf),frame_timestamps(snap_up,uf)
+                need(max(abs(a-b) for a,b in zip(ts_src,ts_up))<.01,"升格视频逐帧时间戳与原单不符")
+                means=np.abs(decode_rgb_frames(snap_src,sf)-decode_rgb_frames(snap_up,uf)).mean(axis=1)
+                need(float(means.max())<12,"升格视频逐帧画面与原单不符")
+                encode_src=snap_up
+        else:
+            check_metadata(snap_src)
+        candidate=out_dir/dst.name
+        frames=encode_video(item,encode_src,candidate)
         check_metadata(candidate)
-        need(not dst.exists(),"输出路径被占用")
+        need(not dst.exists() and not dst.with_suffix(".json").exists(),"输出路径被占用")
         os.replace(candidate,dst)
     path=local("assets/manifest.json")
     ledger=read(path) if path.exists() else {"assets":[]}
     entry=dict(**record(dst),source_sha256=item["source_sha256"],category="video",**station,
                credit=item["credit"],privacy_checked=True,license_checked=True,frames=frames,
                speed=item.get("speed",1),settings=key(item))
-    if item.get("flow_identity"):
-        entry["flow_identity"]=item["flow_identity"]
+    if flow_id:
+        entry["flow_identity"]=flow_id
+    if up is not None:
+        entry["upscale_source"]=str(up)
+        entry["upscale_sha256"]=item["upscale_sha256"]
     ledger["assets"]=[a for a in ledger["assets"] if a["path"]!=str(dst)]+[entry]
     save(path,ledger)
     save(dst.with_suffix(".json"),entry)

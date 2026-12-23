@@ -308,7 +308,7 @@ def validate_risk(grant,bound,job):
             re.fullmatch("[A-Za-z0-9_-]+",grant["job_id"]) and
             job["mode"]=="i2v" and job["model"]=="omni-1.2" and bound["version"]==LIVE)
     start,end=grant["issued_at"],grant["expires_at"]
-    require(type(start)==type(end)==int and 0<end-start<=300 and start<=time.time()<end)
+    require(type(start)==type(end)==int and 0<end-start<=1800 and start<=time.time()<end)
     terms=risk_terms(bound,job,grant["job_id"],grant["plan"],start,end)
     require(grant["signature"]==fingerprint(json.dumps([bound["slug"],"flow-risk-"+grant["job_id"],terms],sort_keys=True)))
 
@@ -511,29 +511,47 @@ def native(data,call=native_cli):
                         require(saved["risk"]==grant)
             else:
                 require(not data["recover"] and not out.exists() and not out.is_symlink())
+                escaped=shot.replace("_",r"\_")
+                replacing=False
+                if image and price==0 and db.execute("SELECT 1 FROM clips WHERE project=? AND shot=? AND status='done' AND price=0 AND id!=?",
+                                                     (project,slot,ident)).fetchone():
+                    require(not db.execute(r"SELECT 1 FROM clips WHERE project=? AND (shot=? OR shot LIKE ? ESCAPE '\') AND (status!='done' OR price!=0 OR id=?)",
+                                           (project,slot,f"image:{escaped}:%",ident)).fetchone())
+                    slot=f"image:{shot}:{ident}"
+                    replacing=True
                 require(not db.execute("SELECT 1 FROM clips WHERE project=? AND shot=?",(project,slot)).fetchone())
                 # 仅在持锁、无同单记录且尚未预登记时出具未发送证明。
                 try:
                     if image:
                         require(all(not p.exists() and not p.is_symlink() for p in (out.with_suffix(".jpg"),out.with_suffix(".jpeg"))))
                     used=db.execute("SELECT COALESCE(SUM(price),0) FROM clips").fetchone()[0]
-                    spent,count,budget,limit=db.execute("SELECT COALESCE(SUM(price),0),COUNT(*),MAX(budget),MAX(allowed) FROM clips WHERE project=?",(project,)).fetchone()
-                    require(budget in (None,data["budget"]) and limit in (None,data["limit"]) and
-                            used+price<=data["cap"] and spent+price<=data["budget"] and count<data["limit"])
-                    name,before=session(call,profile,account,project)
-                    if not image:
-                        source=db.execute("SELECT id,sha,receipt FROM clips WHERE project=? AND shot=? AND media=? AND status='done'",
-                                          (project,"image:"+shot,frame)).fetchone()
-                        require(source and source[1]==data["frame_sha256"])
-                        prior=distinct(source[2])
-                        origin=image_path(base,source[0])
-                        require(prior["profile"]==profile and prior["slug"]==data["slug"] and prior["media_id"]==frame and
-                                origin.is_file() and not origin.is_symlink() and hashlib.sha256(origin.read_bytes()).hexdigest()==source[1])
-                        catalog(call,name,project,frame,origin,"images")
-                    require(before>=price and 0<data["expires"]-time.time()<=300)
+                    spent,count,min_cap,proj_cap,min_budget,budget,base_limit,limit=db.execute(
+                        "SELECT COALESCE(SUM(price),0),COUNT(*),MIN(cap),MAX(cap),MIN(budget),MAX(budget),MIN(allowed),MAX(allowed) FROM clips WHERE project=?",
+                        (project,)).fetchone()
+                    replacements=db.execute("SELECT COUNT(*) FROM clips WHERE project=? AND shot GLOB 'image:*:*' AND price=0",(project,)).fetchone()[0]
+                    limit_ok=(limit is None or (limit<=data["limit"] and (replacing or count-replacements<base_limit)
+                              if image and price==0 else count-replacements<base_limit and
+                              (data["limit"]==limit if not replacements else limit<=data["limit"]<=base_limit+replacements)))
+                    require(min_cap in (None,data["cap"]) and proj_cap in (None,data["cap"]) and
+                            min_budget in (None,data["budget"]) and budget in (None,data["budget"]) and limit_ok and
+                            used+price<=data["cap"] and spent+price<=data["budget"] and count<data["limit"] and
+                            0<data["expires"]-time.time()<=1800)
                     if grant:
                         validate_risk(grant,bound,job)
                         require(not db.execute("SELECT 1 FROM risk_grants WHERE reference=?",(grant["reference"],)).fetchone())
+                    name,before=session(call,profile,account,project)
+                    if not image:
+                        source=db.execute(r"SELECT id,sha,receipt FROM clips WHERE project=? AND (shot=? OR shot LIKE ? ESCAPE '\') AND media=? AND price=0 AND status='done'",
+                                          (project,"image:"+shot,f"image:{escaped}:%",frame)).fetchone()
+                        require(source and source[1]==data["frame_sha256"])
+                        prior=distinct(source[2])
+                        origin=image_path(base,source[0])
+                        require(prior["profile"]==profile and prior["slug"]==data["slug"] and prior["shot"]==shot and prior["media_id"]==frame and
+                                origin.is_file() and not origin.is_symlink() and hashlib.sha256(origin.read_bytes()).hexdigest()==source[1])
+                        catalog(call,name,project,frame,origin,"images")
+                    require(before>=price and 0<data["expires"]-time.time()<=1800)
+                    if grant:
+                        validate_risk(grant,bound,job)
                 except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError):
                     return dict(bound,state="not_sent",binding=binding)
                 if grant:

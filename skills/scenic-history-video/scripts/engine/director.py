@@ -190,7 +190,7 @@ def bind(cfg,tts,shots):
             if cfg["beijing_covered"]:
                 need(year==1750 and "乾隆京城全图" in caption,"北京覆盖区须用1750乾隆京城全图")
         if k=="事件":
-            need("AI" in caption and "示意" in caption and "绢本" in caption,"历史事件须显标AI绢本示意")
+            need("AI" in caption and "示意" in caption,"历史事件须显标AI示意")
             need(asset.get("flow_identity") and asset["flow_identity"]==shot["flow_identity"] and
                  asset["flow_identity"]["shot"]==shot["id"] and asset["flow_identity"]["history"]==key(history)
                  and asset["flow_identity"]["sha256"]==asset.get("source_sha256",asset.get("sha256")),"生成物与审核对象不符")

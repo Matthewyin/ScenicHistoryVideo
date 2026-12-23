@@ -84,3 +84,5 @@ scenic_run archival publish
 ```
 
 publish 自动重验选片、许可、双版机检和成图决定，写入本版 final 记录及本地 `发布稿.md`。仅核对定稿可用 `scenic_run archival final`，同样缺一不可。仅明确需要合并时使用 `scenic_run archival publish --project-copy`，只替换同级对应正片的 archival 区。共用 .scenic-publish.lock，遇并发、区内手改或标记冲突停止，保护正片和微信区。两平台正文须含完整署名。以上均不上传、不发稿、不群发、不置顶。
+
+完整制作或受托补存时，本地定稿后按 [Step 7](../SKILL.md#step-7-视频号和小红书草稿箱) 单独办理短片的视频号与小红书草稿。只做本地定稿时到此结束。

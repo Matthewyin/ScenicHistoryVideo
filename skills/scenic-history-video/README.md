@@ -1,6 +1,8 @@
-# 景点历史视频引擎 2.3.7
+# 景点历史视频引擎 2.4.2
 
-[SKILL.md](SKILL.md) 管制作顺序、授权和验收。脚本在**一个项目的根目录**运行。只需安装这一份 Skill 并保留同级公共规范。制作节点由本机推送必要脚本、公共检查器和明确列出的项目文件。历史项目、私有素材、账号凭据和外部库均未随引擎分发。
+古建新片按[建筑证据与实帧](references/architecture.md)使用 `architecture check / setup / prompts`。复用原沙盘专属脚本接口。已冻结的正片与短片渲染模块保持原摘要。
+
+[SKILL.md](SKILL.md) 管制作顺序、授权和验收。脚本在**一个项目的根目录**运行。公共制作规范随本包放在 `references/video-production/`。制作节点由本机推送必要脚本、公共检查器和明确列出的项目文件。历史项目、私有素材、账号凭据和外部库均未随引擎分发。
 
 ## 选择当前阶段
 
@@ -99,6 +101,8 @@ scenic_run archival publish
 
 ## 版本与复验
 
+2.4.0 加入按单体和分期考证、故事选向、声画绑定、三级模型与五种屋顶、构件拆解复位、离线生成提示、真老照辨认及原审核点的实帧核对。2.4.1 校验同范围证据冲突、口播单位和米制叠图。2.4.2 区分每层数与合计数，数字表述不明时须回查原件。独立使用与虚构样例见[古建分册](references/architecture.md)。
+
 2.3.7 新增[新版编辑器逐单风险批准](references/director.md#新版编辑器逐单风险批准)。默认关闭，需单独签核再显式选择。不得重用原审批或重发旧单。常规生成、原件复用及正片和短片审批不变。
 
 2.3.6 仅对节点预登记前、无同单并返回完整绑定证明的失败记 not_sent。JPEG 的 SQL NULL 与空对象占位须查同一项目的唯一原件后才能恢复。
@@ -128,4 +132,4 @@ scenic_run archival publish
 | 常驻服务 | 按工作区语音库文档使用 mlx-audio 0.5.7，Qwen3 TTS Base 或 CustomVoice、Qwen3 ASR、ForcedAligner。实际模型位置只读本机配置 |
 | 字体 | NotoSansSC-Bold.otf、LxgwWenKai-Regular.ttf，本机和节点使用同一版本。封面和完整离线回归另需本机 `~/Library/Fonts/优设标题黑.ttf` 或 `YouSheBiaoTiHei.ttf` |
 
-`python3 -B scripts/scenic.py --version` 查看版本。在 Skill 目录运行 `python3 -B -m unittest discover -s tests -v` 做离线验证，微信接口使用模拟响应。公共检查器位于 `references/video-production/scripts/project.py`。使用任何已有项目之前先只读检查。旧版项目不会自动迁移，先在新工作副本映射配置和现有记录。引擎从德胜门提取语音、路网、三维原语、特效和总装逻辑，从东直门、宣武门与前门提取精灵分层、投影、档案排印和插片避让做法。没有运行时历史代码导入。
+`python3 -B scripts/scenic.py --version` 查看版本。在 Skill 目录运行 `python3 -B -m unittest discover -s tests -v` 做离线验证，微信接口使用模拟响应。公共检查器位于 `references/video-production/scripts/project.py`。使用任何已有项目之前先只读检查。旧版项目不会自动迁移，先在新工作副本映射配置和现有记录。

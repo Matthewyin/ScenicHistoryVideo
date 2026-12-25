@@ -1,5 +1,7 @@
 # 新正片制作与复验（2.3.7）
 
+[古建新片](architecture.md)　古建新片从 director forecast 到 architecture prompts 共用同版建筑卡，逐镜核验，保留原首图和逐单批准。
+
 新正片通过 init_project.py 在新建或空目录自动写入 `"director": true`，北京古建另据图幅明确 `beijing_covered`。既有片保持原配置、原引擎签名与拍二缓存。改版只在新副本重新冻结口播、锁轴和审核。下文命令均从本片根目录执行，入口是 `python3 -B <skill-dir>/scripts/scenic.py`。不把本流程套到老照片短片或公众号。
 
 ## 从选题到分镜

@@ -100,6 +100,9 @@ def verify_transfer(files,cfg):
     if short:
         from .archival import build, selected, choose_music
         archival_assets(files,cfg)
+        if "architecture" in cfg:
+            from .architecture import archival_check
+            archival_check(cfg,files)
         plan = build(cfg,files)
         need(not read(files.get("archival.json") or local("archival.json")).get("alternates"), "短片推送前须移除备选表")
         need(not plan["test"] or set(files) <= {"scenic.json"}, "测试素材须在节点隔离生成")
@@ -222,6 +225,10 @@ def push_inputs(items,cfg):
             runtime.extend(["engine/maps.py","engine/osm.py","engine/sandbox.py","engine/gongbi.py","engine/props.py","engine/scene.py"])
             runtime.extend(["engine/"+name+".py" for name in ("v23plan","v23render","v23master","proof","director","diorama","stage","pathcheck","release")])
             public = ["scripts/project.py","scripts/motion_layer.py","scripts/motion_transfer.py","templates/design-tokens.json","templates/render-manifest.json"]
+        if "architecture" in cfg:
+            runtime.extend(["engine/architecture.py","engine/archfacts.py"])
+            if "archival_version" not in cfg:
+                runtime.append("engine/archmodel.py")
         for name in runtime:
             need((SCRIPTS/name).is_file(),"引擎文件缺失")
             dest="runtime/skills/scenic/scripts/"+name

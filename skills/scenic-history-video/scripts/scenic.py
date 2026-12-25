@@ -5,7 +5,7 @@ import importlib
 import sys
 from engine.common import local
 
-VERSION = "2.3.7"
+VERSION = "2.4.2"
 
 sys.dont_write_bytecode = True
 
@@ -14,6 +14,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="stage", required=True)
+    p = sub.add_parser("architecture",help="新古建片的分期核查、沙盘准备和离线提示")
+    p.add_argument("action",choices=["check","setup","prompts"])
     p = sub.add_parser("director")
     p.add_argument("action",choices=["forecast","mark"])
     p.add_argument("source")
@@ -58,8 +60,21 @@ def main():
     with local("scenic.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stage=args.stage
+        from engine.common import config,read,need
+        cfg=config() if local("scenic.json").is_file() else {}
+        if "architecture" not in cfg and stage in ("director","plan","render","master","sandbox","voice","flow"):
+            if stage=="director" and args.action=="mark":
+                need(not any("arch" in row.get("history",{}) for row in read(local(args.rows))),"缺少分镜对应的建筑卡")
+            inputs = "tts/directed.json" if stage=="voice" else "tts/manifest.json"
+            if stage in ("voice","plan","render","master","flow") and local(inputs).is_file():
+                need(not any("arch" in row.get("history",{}) for row in read(local(inputs)).get("direction",[])),
+                     "缺少锁轴稿对应的建筑卡")
+            need(not any(s.get("custom")=="architecture" or "card_hash" in s for s in cfg.get("sandbox",{}).get("shots",{}).values())
+                 and not any("arch" in s.get("history",{}) for s in cfg.get("shots",[])),"缺少本片建筑卡")
+        if "architecture" in cfg:
+            from engine.architecture import preflight
+            preflight(cfg,args)
         if stage in ("plan","render","master"):
-            from engine.common import config,read,need
             directed=config().get("director")
             if local("tts/manifest.json").exists():
                 need(bool(directed)==("direction" in read("tts/manifest.json")),"分镜模式与母带不匹配")
@@ -74,6 +89,12 @@ def main():
             if directed:
                 stage="v23"+stage
         importlib.import_module("engine." + stage).main(args)
+        if stage=="sandbox" and "architecture" in cfg:
+            from engine.architecture import probes
+            probes(cfg,args.mode,args.shot)
+        if stage=="v23render" and "architecture" in cfg:
+            from engine.architecture import actual
+            actual(cfg,read("render-manifest.json"))
 
 
 if __name__ == "__main__":

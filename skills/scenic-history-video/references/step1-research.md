@@ -1,5 +1,7 @@
 # Step 1 细则：历史考证、两层检索、公版库排雷与坐标图文反校
 
+[古建新片](architecture.md)　古建新片先分单体和时期，查可读底本，再运行 `architecture check`，连同事实表交原一审。
+
 古建完整制作同步按[短片专册](archival-video.md)登记入片和未入片馆藏，分开核实视频、裁切、署名、封面与单图转载许可。拍摄日期和出版时间分栏留据。
 
 Step 1 在写口播稿前把**史实红线、现行门牌、无偏坐标与核心图源可用性**一次性锁死。执行采用 **T1（史实门牌坐标）‖ T2（本地公版库全扫 + RGB 预览 + 外部缺镜 API 快筛）→ T3（跨 Provider 独立一审）**前移闭环；T3 派发与核销严格按 [orchestration-and-audit.md](./orchestration-and-audit.md)（表 A）执行。

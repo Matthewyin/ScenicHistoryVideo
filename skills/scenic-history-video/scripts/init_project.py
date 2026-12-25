@@ -39,6 +39,7 @@ def main() -> int:
     parser.add_argument("--slug", required=True, help="英文/拼音短名，仅含小写字母、数字和连字符")
     parser.add_argument("--workspace", default=".", help="工作区根目录（默认当前目录）")
     parser.add_argument("--tier", choices=("slice", "standard", "deep"), default="standard", help="成片定位档位")
+    parser.add_argument("--architecture", action="store_true", help="仅新立项古建片启用建筑卡")
     parser.add_argument("--with-3d", action="store_true", help="同步创建工笔 3D 沙盘子目录")
     args = parser.parse_args()
 
@@ -98,7 +99,7 @@ def main() -> int:
         return result.returncode
     if fresh and not args.slug.endswith("-archival"):
         with (proj/"scenic.json").open("x") as f:
-            json.dump(dict(slug=args.slug,director=True,shots=[]),f,ensure_ascii=False,indent=2)
+            json.dump(dict(slug=args.slug,director=True,shots=[],**({"architecture":{}} if args.architecture else {})),f,ensure_ascii=False,indent=2)
     print(f"[PASS] 项目目录已就绪：{proj}")
     print(f"  - 子目录数：{len(dirs)}（含 3D 沙盘目录：{args.with_3d}）")
     print(f"  - 资料阶段计划：{'新建' if created_plan else '保留既有文件'} ({plan_path.name})")

@@ -189,6 +189,10 @@ def native_plan(plan,ident,action):
         need(plan["purpose"]=="production" and not cfg.get("purpose") and plan["commercial"] is True
              and plan["generation_allowed"] is True,"缺少生产用途和许可")
     approval("flow-budget",plan,("user",))
+    if "architecture" in cfg and action not in ("recover","source"):
+        from .architecture import cards,flow_check
+        cards(cfg)
+        flow_check(cfg,jobs)
     still={}
     for j in jobs:
         image=j["mode"]=="t2i"
